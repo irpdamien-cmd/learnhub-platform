@@ -1,0 +1,57 @@
+{
+ "area": "Mobile app",
+ "ranAt": "2026-12-18T19:41:01.554Z",
+ "passed": 12,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "Types are correct",
+   "ok": true
+  },
+  {
+   "name": "The Android bundle is built",
+   "ok": true
+  },
+  {
+   "name": "The iOS bundle is built",
+   "ok": true
+  },
+  {
+   "name": "The test build is made",
+   "ok": true
+  },
+  {
+   "name": "A wrong password is refused",
+   "ok": true
+  },
+  {
+   "name": "Staff are sent to the website",
+   "ok": true
+  },
+  {
+   "name": "A student sees the home page and the timetable",
+   "ok": true
+  },
+  {
+   "name": "A student reads notes and keeps them on the phone",
+   "ok": true
+  },
+  {
+   "name": "A student opens a video lesson and cannot find a download",
+   "ok": true
+  },
+  {
+   "name": "A student sits a test and sees the result",
+   "ok": true
+  },
+  {
+   "name": "A student sees fees and reports a payment",
+   "ok": true
+  },
+  {
+   "name": "Reports, messages and account open, and signing out closes the app",
+   "ok": true
+  }
+ ],
+ "note": "The app was bundled for Android and iOS, and its screens were tested in a browser against the real API. It has not been installed on a phone yet."
+}

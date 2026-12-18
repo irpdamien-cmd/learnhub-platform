@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "LearnHub",
+    "slug": "learnhub",
+    "version": "0.1.0",
+    "scheme": "learnhub",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#001f54",
+    "ios": {
+      "bundleIdentifier": "rw.learnhub.student",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "rw.learnhub.student",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon-android.png",
+        "backgroundColor": "#001f54"
+      },
+      "permissions": ["CAMERA", "RECORD_AUDIO", "MODIFY_AUDIO_SETTINGS"],
+      "blockedPermissions": ["android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"]
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro"
+    },
+    "plugins": [
+      ["expo-router", { "root": "src/app" }],
+      "expo-font",
+      "expo-asset",
+      "expo-sharing",
+      "expo-status-bar",
+      "expo-document-picker",
+      ["expo-secure-store", { "configureAndroidBackup": true, "faceIDPermission": false }],
+      ["expo-video", { "supportsBackgroundPlayback": false, "supportsPictureInPicture": false }],
+      ["expo-splash-screen", { "image": "./assets/logo.png", "imageWidth": 180, "backgroundColor": "#001f54" }],
+      ["expo-notifications", { "color": "#ff7a00" }],
+      ["expo-camera", {
+        "cameraPermission": "LearnHub shows your camera during exams that need it and in live classes. Exam pictures are never recorded or sent.",
+        "microphonePermission": "LearnHub uses your microphone only when you speak in a live class."
+      }]
+    ],
+    "extra": {}
+  }
+}

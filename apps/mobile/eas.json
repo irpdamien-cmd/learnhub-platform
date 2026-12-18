@@ -1,0 +1,8 @@
+{
+  "cli": { "appVersionSource": "remote" },
+  "build": {
+    "test": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "EXPO_PUBLIC_SERVER_URL": "https://REPLACE-WITH-TEST-ADDRESS" } },
+    "production": { "autoIncrement": true, "env": { "EXPO_PUBLIC_SERVER_URL": "https://REPLACE-WITH-LIVE-ADDRESS" } }
+  },
+  "submit": { "production": {} }
+}

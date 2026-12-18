@@ -1,0 +1,19 @@
+import { useRouter } from 'expo-router';
+import { signOut, useGet } from '../../api';
+import { disablePush } from '../../push';
+import { Button, Screen } from '../../ui';
+
+export default function More() {
+  const router = useRouter();
+  const messages = useGet('/notifications');
+  const unread = messages.data?.unread;
+  return (
+    <Screen>
+      <Button quiet label={unread ? `Messages, ${unread} new` : 'Messages'} onPress={() => router.push('/messages')} />
+      <Button quiet label="My fees" onPress={() => router.push('/fees')} />
+      <Button quiet label="Reports and attendance" onPress={() => router.push('/reports')} />
+      <Button quiet label="My account" onPress={() => router.push('/account')} />
+      <Button label="Sign out" confirm="Notes saved on this phone are removed." onPress={async () => { await disablePush(); await signOut(); }} />
+    </Screen>
+  );
+}

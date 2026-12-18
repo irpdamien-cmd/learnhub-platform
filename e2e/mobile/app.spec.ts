@@ -1,0 +1,128 @@
+import { expect, type Page, test } from '@playwright/test';
+
+// The browser build forgets the session when the page reloads, so each test signs in and then moves inside the app.
+async function signIn(page: Page, email = 'student@demo.learnhub.test') {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => void d.accept());
+  await page.goto('/');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(process.env.DEMO_PASSWORD!);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  return errors;
+}
+const tab = (page: Page, name: string) => page.getByRole('tab', { name }).click();
+const shot = (page: Page, name: string) => page.screenshot({ path: `test-results/shots/app-${name}.png` });
+
+test('A wrong password is refused', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Email').fill('student@demo.learnhub.test');
+  await page.getByLabel('Password', { exact: true }).fill('not the password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await shot(page, 'login');
+});
+
+test('Staff are sent to the website', async ({ page }) => {
+  await signIn(page, 'teacher@demo.learnhub.test');
+  await expect(page.getByText(/This app is for students|Enter your code|Protect/)).toBeVisible();
+});
+
+test('A student sees the home page and the timetable', async ({ page }) => {
+  const errors = await signIn(page);
+  await expect(page.getByText('LH/').first()).toBeVisible();
+  await expect(page.getByText('Next classes')).toBeVisible();
+  await shot(page, 'home');
+  await tab(page, 'Timetable');
+  await page.getByRole('button', { name: 'After' }).click();
+  await expect(page.getByText('Demo Teacher One').first()).toBeVisible();
+  await shot(page, 'timetable');
+  await page.getByRole('button', { name: /^Go to Mathematics/ }).first().click();
+  await page.getByRole('button', { name: 'Join the class' }).click();
+  await expect(page.getByText('The class opens 15 minutes before it starts')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('A student reads notes and keeps them on the phone', async ({ page, context }) => {
+  const errors = await signIn(page);
+  await tab(page, 'Lessons');
+  await page.getByRole('link', { name: /Arithmetic sequences/ }).click();
+  const viewer = page.frameLocator('iframe');
+  await expect(viewer.locator('canvas').first()).toBeVisible();
+  await expect.poll(() => viewer.locator('canvas').first().evaluate((c: HTMLCanvasElement) => { const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3]! > 0 && d[i]! < 100) dark++; return dark; })).toBeGreaterThan(200);
+  await shot(page, 'notes');
+  await page.getByRole('button', { name: 'Keep on this phone' }).click();
+  await expect(page.getByRole('button', { name: 'Remove from this phone' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('Saved on this phone')).toBeVisible();
+  // With the server out of reach, the list and the note both open from the phone.
+  await context.route('**/api/**', (r) => r.abort());
+  await page.getByRole('link', { name: /Arithmetic sequences/ }).click();
+  await expect(page.frameLocator('iframe').locator('canvas').first()).toBeVisible();
+  await page.goBack();
+  await tab(page, 'Timetable');
+  await tab(page, 'Lessons');
+  await expect(page.getByText(/This is the copy saved on your phone/).filter({ visible: true }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('A student opens a video lesson and cannot find a download', async ({ page }) => {
+  await signIn(page);
+  await tab(page, 'Lessons');
+  const asked = page.waitForResponse((r) => r.url().includes('/open') && r.ok());
+  await page.getByRole('link', { name: /Sample video/ }).click();
+  expect((await (await asked).json()).kind).toBe('VIDEO');
+  await expect(page.locator('video')).toBeVisible();
+  await expect(page.getByRole('button', { name: /Keep on this phone|Download/ })).toHaveCount(0);
+});
+
+test('A student sits a test and sees the result', async ({ page }) => {
+  const errors = await signIn(page);
+  await tab(page, 'Tests');
+  await page.getByRole('button', { name: 'Start' }).first().click();
+  await expect(page.getByText(/Answers saved/)).toBeVisible();
+  await page.getByRole('radio', { name: '39', exact: true }).click();
+  const essay = page.getByText('Explain how you can tell');
+  await page.getByLabel('Answer to question 2').fill(await essay.count() ? 'The difference is always the same.' : '210');
+  if (!(await essay.count())) { await page.getByRole('radio', { name: 'True' }).click(); await page.getByLabel('Answer to question 4').fill('2'); }
+  await expect(page.getByText(/Saving/)).toHaveCount(0);
+  await expect(page.getByText('Answers saved')).toBeVisible();
+  await shot(page, 'exam');
+  await page.getByRole('button', { name: 'Send my answers' }).click();
+  await expect(page.getByText(/You passed|A teacher is marking/).first()).toBeVisible();
+  await shot(page, 'result');
+  expect(errors).toEqual([]);
+});
+
+test('A student sees fees and reports a payment', async ({ page }) => {
+  const errors = await signIn(page);
+  await tab(page, 'More');
+  await shot(page, 'more');
+  await page.getByRole('button', { name: 'My fees' }).click();
+  await expect(page.getByText('The name you must see')).toBeVisible();
+  await page.getByLabel('Amount in RWF').fill('5000');
+  await page.getByLabel('Transaction reference').fill('APP0001');
+  await page.getByRole('button', { name: 'Send payment details' }).click();
+  await expect(page.getByText('Sent. We will tell you when it is confirmed.')).toBeVisible();
+  await expect(page.getByText('APP0001')).toBeVisible();
+  await page.evaluate(() => scrollTo(0, 0));
+  await shot(page, 'fees');
+  expect(errors).toEqual([]);
+});
+
+test('Reports, messages and account open, and signing out closes the app', async ({ page }) => {
+  const errors = await signIn(page);
+  const open = async (name: string | RegExp, text: string | RegExp) => {
+    await tab(page, 'More');
+    await page.getByRole('button', { name }).click();
+    await expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
+    await page.goBack();
+  };
+  await open('Reports and attendance', 'Attendance');
+  await open(/^Messages/, /New|You have no messages/);
+  await open('My account', 'This phone');
+  await tab(page, 'More');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -13,3 +13,5 @@ test-results/browser/
 test-results/shots/
 next-env.d.ts
 *.tsbuildinfo
+apps/mobile/.expo/
+expo-env.d.ts

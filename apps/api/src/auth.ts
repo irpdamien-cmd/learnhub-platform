@@ -278,12 +278,13 @@ export class AuthController {
   }
 
   @Get('sessions')
-  sessions(@Me() me: CurrentUser) {
-    return this.db.session.findMany({
+  async sessions(@Me() me: CurrentUser) {
+    const rows = await this.db.session.findMany({
       where: { userId: me.id, revokedAt: null, expiresAt: { gt: new Date() } },
       select: { id: true, userAgent: true, ip: true, createdAt: true, lastSeenAt: true },
       orderBy: { lastSeenAt: 'desc' },
     });
+    return rows.map((r) => ({ ...r, current: r.id === me.sessionId }));
   }
 
   @Delete('sessions/:id') @HttpCode(204)
