@@ -377,10 +377,8 @@ export class AuthController {
   async demo(@Body() body: unknown, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
     if (config.APP_ENV !== 'development' && config.APP_ENV !== 'demo') throw new NotFoundException();
     const input = parse(z.object({ role: z.enum(['MAIN_ADMIN', 'HEAD_OF_SCHOOL', 'ACCOUNTANT', 'STUDENT_AFFAIRS', 'TEACHER', 'STUDENT']) }), body);
-    const user = await this.db.user.findFirst({
-      where: { role: input.role, status: 'ACTIVE', email: { endsWith: '@demo.learnhub.test' } },
-      orderBy: { email: 'asc' },
-    });
+    const name = { MAIN_ADMIN: 'admin', HEAD_OF_SCHOOL: 'head', ACCOUNTANT: 'accountant', STUDENT_AFFAIRS: 'affairs', TEACHER: 'teacher', STUDENT: 'student' }[input.role];
+    const user = await this.db.user.findFirst({ where: { email: `${name}@demo.learnhub.test`, role: input.role, status: 'ACTIVE' } });
     if (!user) throw new NotFoundException('Load the demo data first');
     setCookie(res, await this.auth.startSession(this.db, user.id, req, true));
     return { role: user.role };

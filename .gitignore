@@ -8,3 +8,8 @@ dist/
 .data/
 *.log
 generated/
+.next-*/
+test-results/browser/
+test-results/shots/
+next-env.d.ts
+*.tsbuildinfo

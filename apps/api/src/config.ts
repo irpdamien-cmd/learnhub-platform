@@ -15,6 +15,7 @@ const schema = z.object({
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_DIR: z.string().default('.data/files'),
   MAIL_DRIVER: z.enum(['capture', 'smtp']).default('capture'),
+  MAIL_DIR: z.string().default('.data/mail'),
   MAIL_FROM: z.string().default('LearnHub <info.learnhub@gmail.com>'),
   SMTP_URL: z.string().optional(),
   RUN_WORKER: z.enum(['true', 'false']).default('true'),

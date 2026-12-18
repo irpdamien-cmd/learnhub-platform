@@ -11,7 +11,7 @@ const url = new URL(process.env.DATABASE_URL!);
 const maintenance = url.href;
 const database = `learnhub_test_${Date.now()}`;
 url.pathname = `/${database}`;
-Object.assign(process.env, { APP_ENV: 'test', DATABASE_URL: url.href, STORAGE_DIR: '.data/files-test', MAIL_DRIVER: 'capture', RUN_WORKER: 'false' });
+Object.assign(process.env, { APP_ENV: 'test', DATABASE_URL: url.href, STORAGE_DIR: '.data/files-test', MAIL_DRIVER: 'capture', MAIL_DIR: '.data/mail-test', RUN_WORKER: 'false' });
 
 const { createApp } = await import('../dist/app.js');
 const { Db } = await import('../dist/common.js');

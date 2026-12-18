@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { Auth, limit, Me, Need, Public } from './auth.js';
 import { audit, type CurrentUser, Db, inSchool, parse, text, uuid } from './common.js';
 import { config } from './config.js';
-import { GRANTABLE } from './permissions.js';
+import { DEFAULTS, GRANTABLE } from './permissions.js';
 import { isSettingKey, PUBLIC_SETTINGS, Settings, SETTINGS } from './settings.js';
 
 const STAFF = ['HEAD_OF_SCHOOL', 'ACCOUNTANT', 'STUDENT_AFFAIRS', 'TEACHER'] as const;
@@ -134,7 +134,7 @@ export class AdminController {
 
   @Need('settings.manage') @Get('settings')
   async getSettings() {
-    return { values: await this.settings.all(), grantable: GRANTABLE };
+    return { values: await this.settings.all(), grantable: GRANTABLE, defaults: DEFAULTS };
   }
 
   @Need('settings.manage') @Put('settings/:key')

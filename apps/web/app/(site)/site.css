@@ -1,0 +1,47 @@
+.site { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; min-height: 100dvh; background: var(--card); }
+.site > main { grid-row: 3; min-width: 0; }
+.demo-bar { grid-row: 1; background: var(--wait-bg); color: var(--wait); text-align: center; padding: 0.35rem 1rem; font-size: 0.95rem; }
+.site-head { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.75rem; padding: 0.7rem clamp(1rem, 4vw, 3.5rem); }
+.brand { display: flex; align-items: center; gap: 0.6rem; font: 700 1.5rem/1 var(--font-display); color: var(--ink); text-decoration: none; margin-right: auto; }
+.site-head nav { display: flex; flex-wrap: wrap; gap: 0 1.4rem; }
+.site-head nav a { color: var(--ink); text-decoration: none; white-space: nowrap; padding: 0.6rem 0; }
+.site-head nav a:hover { text-decoration: underline; }
+@media (max-width: 62rem) { .site-head nav { order: 3; width: 100%; } }
+
+/* The one loud thing: the combinations themselves, set as the headline. */
+.hero { background: var(--orange); color: #001f54; padding: clamp(2rem, 5vw, 4.5rem) clamp(1rem, 4vw, 3.5rem); display: grid; gap: clamp(1.5rem, 4vw, 3.5rem); grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; }
+.hero h1 { font-size: clamp(2.3rem, 1.2rem + 3.9vw, 4.6rem); line-height: 0.98; letter-spacing: -0.035em; font-weight: 800; }
+.hero p { font-size: 1.15rem; max-width: 42ch; margin-top: 1.1rem; }
+.codes { display: flex; flex-wrap: wrap; gap: 0.1rem 1.4rem; }
+.codes button { font: 800 clamp(1.9rem, 1rem + 3vw, 3.9rem)/1.08 var(--font-display); font-stretch: 75%; letter-spacing: -0.03em; color: #001f54; padding: 0 0.12em; border-radius: 0.12em; }
+.codes button:hover { text-decoration: underline; text-decoration-thickness: 0.08em; }
+.codes button[aria-pressed='true'] { background: #001f54; color: #fff; text-decoration: none; }
+.hero :focus-visible { outline-color: #001f54; }
+.picked { margin-top: 1.4rem; background: #001f54; color: #fff; border-radius: 0.6rem; padding: 1.2rem 1.3rem; display: grid; gap: 0.65rem; min-height: 13.5rem; align-content: start; }
+.picked h2 { font-size: 1.45rem; }
+.picked p { font-size: 1rem; margin: 0; max-width: 60ch; }
+.picked .btn { justify-self: start; }
+@media (max-width: 58rem) { .hero { grid-template-columns: minmax(0, 1fr); } }
+
+.band { padding: clamp(2.5rem, 6vw, 5rem) clamp(1rem, 4vw, 3.5rem); }
+.band.tint { background: var(--bg); }
+.band > * { max-width: 72rem; }
+.band h2 { font-size: clamp(1.6rem, 1.2rem + 1.6vw, 2.4rem); margin-bottom: 1.2rem; }
+.prose { align-content: start; display: grid; gap: 1rem; max-width: 68ch; }
+.prose h2 { margin: 1.2rem 0 0; font-size: 1.5rem; }
+.prose ul { list-style: disc; padding-left: 1.3rem; display: grid; gap: 0.35rem; }
+.steps { counter-reset: s; display: grid; gap: 1.6rem; max-width: 48rem; }
+.steps > li { counter-increment: s; display: grid; grid-template-columns: 3.2rem 1fr; }
+.steps > li::before { content: counter(s); font: 800 2.4rem/1 var(--font-display); color: var(--orange-text); }
+.steps h3 { font-size: 1.25rem; margin-bottom: 0.25rem; }
+.split { display: grid; gap: 2rem clamp(2rem, 4vw, 4rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.course { border-top: 2px solid var(--ink); padding: 1rem 0 1.6rem; display: grid; gap: 0.3rem 1.5rem; grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: start; }
+.course > strong { font: 800 2.1rem/1 var(--font-display); font-stretch: 75%; }
+@media (max-width: 44rem) { .course { grid-template-columns: 1fr; } }
+.site-foot { background: #001f54; color: #fff; padding: 2.5rem clamp(1rem, 4vw, 3.5rem); display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.site-foot > div { display: grid; gap: 0.45rem; align-content: start; justify-items: start; }
+.site-foot a { color: #fff; }
+.site-foot .btn { color: #fff; border-color: #6f86b3; }
+.site-foot .btn:hover { background: #0d2f6b; }
+.gate { max-width: 30rem; margin: 0 auto; padding: clamp(2rem, 6vw, 4rem) 1rem; display: grid; gap: 1.25rem; }
+.gate .form { grid-template-columns: 1fr; }

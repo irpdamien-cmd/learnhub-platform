@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createTransport, type Transporter } from 'nodemailer';
 import { Db, type Tx } from './common.js';
 import { config, ROOT } from './config.js';
@@ -126,7 +126,7 @@ export class Notifier {
       await this.mail.sendMail({ from: config.MAIL_FROM, to, subject, text: body, ...(replyTo ? { replyTo } : {}) });
       return;
     }
-    const dir = join(ROOT, '.data', config.APP_ENV === 'test' ? 'mail-test' : 'mail');
+    const dir = resolve(ROOT, config.MAIL_DIR);
     await mkdir(dir, { recursive: true });
     const name = `${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID().slice(0, 8)}.txt`;
     await writeFile(join(dir, name), `To: ${to}\nSubject: ${subject}\n\n${body}\n`);
