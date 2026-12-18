@@ -1,0 +1,27 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+
+export const ROOT = resolve(import.meta.dirname, '../../..');
+const envFile = resolve(ROOT, '.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile); // real environment variables win
+
+const schema = z.object({
+  APP_ENV: z.enum(['development', 'demo', 'test', 'production']).default('production'),
+  DATABASE_URL: z.string().min(1),
+  APP_SECRET: z.string().regex(/^[0-9a-f]{64}$/, 'must be 32 bytes in hex'),
+  API_PORT: z.coerce.number().default(4000),
+  WEB_ORIGIN: z.url().default('http://localhost:3000'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_DIR: z.string().default('.data/files'),
+  MAIL_DRIVER: z.enum(['capture', 'smtp']).default('capture'),
+  MAIL_FROM: z.string().default('LearnHub <info.learnhub@gmail.com>'),
+  SMTP_URL: z.string().optional(),
+  RUN_WORKER: z.enum(['true', 'false']).default('true'),
+});
+
+export const config = schema.parse(process.env);
+export const isProduction = config.APP_ENV === 'production';
+
+if (isProduction && config.MAIL_DRIVER !== 'smtp') throw new Error('Production needs MAIL_DRIVER=smtp');
+if (isProduction && !config.WEB_ORIGIN.startsWith('https://')) throw new Error('Production needs an https WEB_ORIGIN');

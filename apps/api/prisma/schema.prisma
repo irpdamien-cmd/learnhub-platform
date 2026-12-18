@@ -1,0 +1,998 @@
+// LearnHub database. Extra rules Prisma cannot express (append-only tables,
+// booking conflicts, partial unique indexes) are in the "guards" migration.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── Schools and access ─────────────
+
+enum SchoolKind {
+  OWN /// LearnHub's own school
+  PARTNER /// another private-candidate school using the platform
+}
+
+model School {
+  id        String     @id @default(uuid()) @db.Uuid
+  code      String     @unique
+  name      String
+  kind      SchoolKind
+  district  String?
+  phone     String?
+  email     String?
+  active    Boolean    @default(true)
+  createdAt DateTime   @default(now()) @db.Timestamptz
+
+  users        User[]
+  applications Application[]
+  students     Student[]
+  classes      ClassGroup[]
+  rooms        Room[]
+  materials    Material[]
+  assessments  Assessment[]
+}
+
+enum RoleName {
+  MAIN_ADMIN
+  HEAD_OF_SCHOOL
+  ACCOUNTANT
+  STUDENT_AFFAIRS
+  TEACHER
+  STUDENT
+}
+
+enum UserStatus {
+  PENDING_EMAIL
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+/// schoolId is null only for the Main Administrator and platform-wide staff.
+/// Everyone else sees records of their own school only.
+model User {
+  id            String     @id @default(uuid()) @db.Uuid
+  email         String     @unique
+  fullName      String
+  phone         String?
+  passwordHash  String
+  role          RoleName
+  status        UserStatus @default(PENDING_EMAIL)
+  schoolId      String?    @db.Uuid
+  mfaSecret     String? /// encrypted
+  mfaEnabled    Boolean    @default(false)
+  mfaLastStep   Int? /// stops a code being used twice
+  failedLogins  Int        @default(0)
+  lockedUntil   DateTime?  @db.Timestamptz
+  lastLoginAt   DateTime?  @db.Timestamptz
+  createdAt     DateTime   @default(now()) @db.Timestamptz
+
+  school        School?        @relation(fields: [schoolId], references: [id])
+  sessions      Session[]
+  tokens        AuthToken[]
+  application   Application?
+  student       Student?
+  assignments   TeacherAssignment[]
+  availability  TeacherAvailability[]
+  notifications Notification[]
+  pushDevices   PushDevice[]
+
+  @@index([schoolId, role])
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique
+  mfaPassed  Boolean   @default(false)
+  userAgent  String?
+  ip         String?
+  createdAt  DateTime  @default(now()) @db.Timestamptz
+  lastSeenAt DateTime  @default(now()) @db.Timestamptz
+  expiresAt  DateTime  @db.Timestamptz
+  revokedAt  DateTime? @db.Timestamptz
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+enum TokenPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model AuthToken {
+  id        String       @id @default(uuid()) @db.Uuid
+  userId    String       @db.Uuid
+  purpose   TokenPurpose
+  tokenHash String       @unique
+  expiresAt DateTime     @db.Timestamptz
+  usedAt    DateTime?    @db.Timestamptz
+  user      User         @relation(fields: [userId], references: [id])
+
+  @@index([userId, purpose])
+}
+
+/// Append-only.
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  at        DateTime @default(now()) @db.Timestamptz
+  actorId   String?  @db.Uuid
+  schoolId  String?  @db.Uuid
+  action    String
+  entity    String
+  entityId  String?
+  detail    Json     @default("{}")
+  ip        String?
+
+  @@index([at])
+  @@index([entity, entityId])
+  @@index([actorId, at])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @db.Timestamptz
+}
+
+model Counter {
+  name  String @id
+  value Int    @default(0)
+}
+
+// ───────────── Academic structure ─────────────
+
+model AcademicYear {
+  id       String   @id @default(uuid()) @db.Uuid
+  name     String   @unique
+  startsOn DateTime @db.Date
+  endsOn   DateTime @db.Date
+  current  Boolean  @default(false)
+  terms    Term[]
+  classes  ClassGroup[]
+  fees     FeeItem[]
+}
+
+model Term {
+  id        String       @id @default(uuid()) @db.Uuid
+  yearId    String       @db.Uuid
+  number    Int
+  startsOn  DateTime     @db.Date
+  endsOn    DateTime     @db.Date
+  year      AcademicYear @relation(fields: [yearId], references: [id])
+  charges   TermBilling[]
+  reports   AcademicReport[]
+  assessments Assessment[]
+
+  @@unique([yearId, number])
+}
+
+model Subject {
+  id           String               @id @default(uuid()) @db.Uuid
+  code         String               @unique
+  name         String
+  combinations CombinationSubject[]
+  chapters     Chapter[]
+  assignments  TeacherAssignment[]
+  materials    Material[]
+  assessments  Assessment[]
+  lessons      Lesson[]
+}
+
+enum ProgrammeKind {
+  A_LEVEL
+  TVET
+  O_LEVEL
+}
+
+model Combination {
+  id          String               @id @default(uuid()) @db.Uuid
+  code        String               @unique
+  name        String
+  kind        ProgrammeKind
+  months      Int                  @default(12)
+  open        Boolean              @default(false)
+  /// Code on NESA's latest published registration list; null if not on it.
+  nesaCode    String?
+  /// Plain statement shown to applicants before they apply and pay.
+  notice      String?
+  subjects    CombinationSubject[]
+  classes     ClassGroup[]
+  applications Application[]
+  students    Student[]
+}
+
+model CombinationSubject {
+  combinationId String      @db.Uuid
+  subjectId     String      @db.Uuid
+  combination   Combination @relation(fields: [combinationId], references: [id])
+  subject       Subject     @relation(fields: [subjectId], references: [id])
+
+  @@id([combinationId, subjectId])
+}
+
+model Chapter {
+  id          String       @id @default(uuid()) @db.Uuid
+  subjectId   String       @db.Uuid
+  number      Int
+  title       String
+  subject     Subject      @relation(fields: [subjectId], references: [id])
+  materials   Material[]
+  assessments Assessment[]
+  questions   Question[]
+
+  @@unique([subjectId, number])
+}
+
+enum StudyProgramme {
+  DAY
+  ONLINE
+  WEEKEND
+  EVENING
+  HOME_OUTREACH
+}
+
+model ClassGroup {
+  id            String              @id @default(uuid()) @db.Uuid
+  schoolId      String              @db.Uuid
+  yearId        String              @db.Uuid
+  combinationId String              @db.Uuid
+  name          String
+  programme     StudyProgramme      @default(ONLINE)
+  capacity      Int                 @default(40)
+  school        School              @relation(fields: [schoolId], references: [id])
+  year          AcademicYear        @relation(fields: [yearId], references: [id])
+  combination   Combination         @relation(fields: [combinationId], references: [id])
+  students      Student[]
+  assignments   TeacherAssignment[]
+  lessons       Lesson[]
+  assessments   Assessment[]
+
+  @@unique([schoolId, yearId, name])
+}
+
+model TeacherAssignment {
+  id        String     @id @default(uuid()) @db.Uuid
+  teacherId String     @db.Uuid
+  subjectId String     @db.Uuid
+  classId   String     @db.Uuid
+  teacher   User       @relation(fields: [teacherId], references: [id])
+  subject   Subject    @relation(fields: [subjectId], references: [id])
+  class     ClassGroup @relation(fields: [classId], references: [id])
+
+  @@unique([teacherId, subjectId, classId])
+  @@index([classId, subjectId])
+}
+
+// ───────────── Admission ─────────────
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  DOCUMENTS_REQUESTED
+  APPROVED
+  REJECTED
+}
+
+model Application {
+  id            String            @id @default(uuid()) @db.Uuid
+  reference     String?           @unique
+  userId        String            @unique @db.Uuid
+  schoolId      String?           @db.Uuid
+  combinationId String?           @db.Uuid
+  programme     StudyProgramme?
+  status        ApplicationStatus @default(DRAFT)
+  /// Personal, guardian and academic sections, validated by the API on submit.
+  personal      Json              @default("{}")
+  guardian      Json              @default("{}")
+  academic      Json              @default("{}")
+  noticeAccepted Boolean          @default(false)
+  decisionNote  String?
+  decidedById   String?           @db.Uuid
+  submittedAt   DateTime?         @db.Timestamptz
+  decidedAt     DateTime?         @db.Timestamptz
+  createdAt     DateTime          @default(now()) @db.Timestamptz
+  user          User              @relation(fields: [userId], references: [id])
+  school        School?           @relation(fields: [schoolId], references: [id])
+  combination   Combination?      @relation(fields: [combinationId], references: [id])
+  documents     Document[]
+  events        ApplicationEvent[]
+
+  @@index([schoolId, status])
+}
+
+enum DocumentType {
+  NATIONAL_ID
+  PASSPORT
+  PASSPORT_PHOTO
+  O_LEVEL_RESULT
+  A_LEVEL_RESULT
+  PREVIOUS_ACADEMIC
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+model Document {
+  id            String         @id @default(uuid()) @db.Uuid
+  applicationId String         @db.Uuid
+  type          DocumentType
+  fileName      String
+  mime          String
+  size          Int
+  storageKey    String         @unique
+  sha256        String
+  status        DocumentStatus @default(PENDING)
+  note          String?
+  uploadedAt    DateTime       @default(now()) @db.Timestamptz
+  application   Application    @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId])
+}
+
+model ApplicationEvent {
+  id            String      @id @default(uuid()) @db.Uuid
+  applicationId String      @db.Uuid
+  at            DateTime    @default(now()) @db.Timestamptz
+  actorId       String?     @db.Uuid
+  kind          String
+  note          String?
+  application   Application @relation(fields: [applicationId], references: [id])
+
+  @@index([applicationId, at])
+}
+
+enum StudentStatus {
+  AWAITING_PAYMENT
+  ACTIVE
+  SUSPENDED
+  COMPLETED
+  WITHDRAWN
+}
+
+model Student {
+  id                 String        @id @default(uuid()) @db.Uuid
+  userId             String        @unique @db.Uuid
+  schoolId           String        @db.Uuid
+  combinationId      String        @db.Uuid
+  classId            String?       @db.Uuid
+  registrationNumber String?       @unique
+  status             StudentStatus @default(AWAITING_PAYMENT)
+  registeredAt       DateTime?     @db.Timestamptz
+  createdAt          DateTime      @default(now()) @db.Timestamptz
+  user               User          @relation(fields: [userId], references: [id])
+  school             School        @relation(fields: [schoolId], references: [id])
+  combination        Combination   @relation(fields: [combinationId], references: [id])
+  class              ClassGroup?   @relation(fields: [classId], references: [id])
+  ledger             LedgerEntry[]
+  billings           TermBilling[]
+  claims             PaymentClaim[]
+  attempts           Attempt[]
+  attendance         Attendance[]
+  progress           LessonProgress[]
+  reports            AcademicReport[]
+  meetingVisits      MeetingVisit[]
+
+  @@index([schoolId, status])
+  @@index([classId])
+}
+
+// ───────────── Finance ─────────────
+
+enum FeeFrequency {
+  ONCE
+  PER_TERM
+}
+
+/// One price per item, school kind and year. Changes create a new row.
+model FeeItem {
+  id         String       @id @default(uuid()) @db.Uuid
+  yearId     String       @db.Uuid
+  schoolKind SchoolKind
+  code       String
+  label      String
+  amount     Int
+  frequency  FeeFrequency
+  active     Boolean      @default(true)
+  createdAt  DateTime     @default(now()) @db.Timestamptz
+  year       AcademicYear @relation(fields: [yearId], references: [id])
+
+  @@index([yearId, schoolKind])
+}
+
+/// One row per student and term, so a term cannot be billed twice.
+model TermBilling {
+  id        String        @id @default(uuid()) @db.Uuid
+  studentId String        @db.Uuid
+  termId    String        @db.Uuid
+  /// Payment plan as it stood on the billing day: label, cumulativePercent, dueOn.
+  plan      Json
+  createdAt DateTime      @default(now()) @db.Timestamptz
+  student   Student       @relation(fields: [studentId], references: [id])
+  term      Term          @relation(fields: [termId], references: [id])
+  entries   LedgerEntry[]
+
+  @@unique([studentId, termId])
+}
+
+enum LedgerKind {
+  CHARGE
+  PAYMENT
+  REVERSAL
+  REFUND
+  DISCOUNT
+}
+
+/// Append-only. The balance is always the sum of these rows.
+model LedgerEntry {
+  id          String       @id @default(uuid()) @db.Uuid
+  number      Int          @unique @default(autoincrement())
+  studentId   String       @db.Uuid
+  billingId   String?      @db.Uuid
+  kind        LedgerKind
+  amount      Int
+  description String
+  channel     String?
+  reference   String?
+  claimId     String?      @unique @db.Uuid
+  reversesId  String?      @unique @db.Uuid
+  createdById String?      @db.Uuid
+  createdAt   DateTime     @default(now()) @db.Timestamptz
+  student     Student      @relation(fields: [studentId], references: [id])
+  billing     TermBilling? @relation(fields: [billingId], references: [id])
+  claim       PaymentClaim? @relation(fields: [claimId], references: [id])
+  reverses    LedgerEntry? @relation("reversal", fields: [reversesId], references: [id])
+  reversedBy  LedgerEntry? @relation("reversal")
+  receipt     Receipt?
+
+  @@index([studentId, createdAt])
+}
+
+enum ClaimStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+/// A payment someone says was made. It changes no balance until verified.
+model PaymentClaim {
+  id           String       @id @default(uuid()) @db.Uuid
+  studentId    String       @db.Uuid
+  amount       Int
+  channel      String
+  reference    String
+  paidAt       DateTime     @db.Timestamptz
+  evidenceKey  String?
+  evidenceMime String?
+  status       ClaimStatus  @default(PENDING)
+  submittedById String      @db.Uuid
+  reviewedById String?      @db.Uuid
+  reviewedAt   DateTime?    @db.Timestamptz
+  reviewNote   String?
+  createdAt    DateTime     @default(now()) @db.Timestamptz
+  student      Student      @relation(fields: [studentId], references: [id])
+  entry        LedgerEntry?
+
+  @@index([status, createdAt])
+  @@index([studentId])
+}
+
+model Receipt {
+  id        String      @id @default(uuid()) @db.Uuid
+  number    String      @unique
+  entryId   String      @unique @db.Uuid
+  /// Number of the RRA electronic receipt, typed in by the accountant.
+  rraNumber String?
+  issuedAt  DateTime    @default(now()) @db.Timestamptz
+  entry     LedgerEntry @relation(fields: [entryId], references: [id])
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Accountants ask; only the Main Administrator approves.
+model AdjustmentRequest {
+  id            String        @id @default(uuid()) @db.Uuid
+  studentId     String        @db.Uuid
+  kind          LedgerKind
+  amount        Int
+  targetEntryId String?       @db.Uuid
+  reason        String
+  status        RequestStatus @default(PENDING)
+  requestedById String        @db.Uuid
+  decidedById   String?       @db.Uuid
+  decidedAt     DateTime?     @db.Timestamptz
+  createdAt     DateTime      @default(now()) @db.Timestamptz
+
+  @@index([status])
+}
+
+// ───────────── Learning content ─────────────
+
+enum MaterialKind {
+  VIDEO
+  PRESENTATION
+  NOTES
+  TEXTBOOK
+  EXERCISE
+  REVISION
+  EXAM_PREP
+  OTHER
+}
+
+enum ReviewStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Material {
+  id           String            @id @default(uuid()) @db.Uuid
+  schoolId     String            @db.Uuid
+  /// Shared materials reach eligible students in every school.
+  shared       Boolean           @default(false)
+  subjectId    String            @db.Uuid
+  chapterId    String            @db.Uuid
+  authorId     String            @db.Uuid
+  kind         MaterialKind
+  title        String
+  objective    String
+  description  String?
+  downloadable Boolean           @default(false)
+  archived     Boolean           @default(false)
+  /// The version students see. A newer draft never replaces it until approved.
+  publishedId  String?           @unique @db.Uuid
+  createdAt    DateTime          @default(now()) @db.Timestamptz
+  school       School            @relation(fields: [schoolId], references: [id])
+  subject      Subject           @relation(fields: [subjectId], references: [id])
+  chapter      Chapter           @relation(fields: [chapterId], references: [id])
+  published    MaterialVersion?  @relation("published", fields: [publishedId], references: [id])
+  versions     MaterialVersion[] @relation("versions")
+  progress     LessonProgress[]
+
+  @@index([subjectId, archived])
+  @@index([authorId])
+}
+
+enum VideoState {
+  NONE
+  QUEUED
+  PROCESSING
+  READY
+  FAILED
+}
+
+model MaterialVersion {
+  id              String       @id @default(uuid()) @db.Uuid
+  materialId      String       @db.Uuid
+  version         Int
+  fileName        String
+  mime            String
+  size            BigInt
+  storageKey      String
+  status          ReviewStatus @default(DRAFT)
+  videoState      VideoState   @default(NONE)
+  videoError      String?
+  durationSeconds Int?
+  /// Needed when a video is outside the allowed length.
+  exceptionReason String?
+  submittedAt     DateTime?    @db.Timestamptz
+  reviewerId      String?      @db.Uuid
+  reviewedAt      DateTime?    @db.Timestamptz
+  rejectionReason String?
+  createdAt       DateTime     @default(now()) @db.Timestamptz
+  material        Material     @relation("versions", fields: [materialId], references: [id])
+  publishedFor    Material?    @relation("published")
+
+  @@unique([materialId, version])
+  @@index([status, submittedAt])
+}
+
+model LessonProgress {
+  studentId   String    @db.Uuid
+  materialId  String    @db.Uuid
+  seconds     Int       @default(0)
+  completedAt DateTime? @db.Timestamptz
+  updatedAt   DateTime  @updatedAt @db.Timestamptz
+  student     Student   @relation(fields: [studentId], references: [id])
+  material    Material  @relation(fields: [materialId], references: [id])
+
+  @@id([studentId, materialId])
+}
+
+// ───────────── Assessment ─────────────
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  MULTI_SELECT
+  SHORT_ANSWER
+  FILL_BLANKS
+  MATCHING
+  NUMERICAL
+  ESSAY
+}
+
+model Question {
+  id        String               @id @default(uuid()) @db.Uuid
+  authorId  String               @db.Uuid
+  chapterId String               @db.Uuid
+  type      QuestionType
+  prompt    String
+  /// Choices or matching columns as students see them. Never holds the answer.
+  options   Json                 @default("{}")
+  createdAt DateTime             @default(now()) @db.Timestamptz
+  chapter   Chapter              @relation(fields: [chapterId], references: [id])
+  key       QuestionKey?
+  used      AssessmentQuestion[]
+  answers   Answer[]
+}
+
+/// Kept apart from Question so that student queries cannot include it by accident.
+model QuestionKey {
+  questionId  String   @id @db.Uuid
+  key         Json
+  explanation String?
+  question    Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+}
+
+enum AssessmentKind {
+  QUIZ
+  CHAPTER_TEST
+  ASSIGNMENT
+  MIDTERM
+  END_OF_TERM
+  REVISION
+  MOCK_NATIONAL
+}
+
+enum ReleasePolicy {
+  IMMEDIATE
+  AFTER_CLOSE
+  MANUAL
+}
+
+model Assessment {
+  id              String               @id @default(uuid()) @db.Uuid
+  schoolId        String               @db.Uuid
+  classId         String               @db.Uuid
+  subjectId       String               @db.Uuid
+  chapterId       String?              @db.Uuid
+  termId          String               @db.Uuid
+  authorId        String               @db.Uuid
+  kind            AssessmentKind
+  title           String
+  instructions    String?
+  durationMinutes Int
+  passMark        Int
+  opensAt         DateTime             @db.Timestamptz
+  closesAt        DateTime             @db.Timestamptz
+  extraAttempts   Int                  @default(3)
+  shuffleQuestions Boolean             @default(false)
+  shuffleOptions  Boolean              @default(false)
+  wrongPenalty    Float                @default(0)
+  release         ReleasePolicy        @default(IMMEDIATE)
+  released        Boolean              @default(false)
+  showAnswers     Boolean              @default(false)
+  cameraRequired  Boolean              @default(false)
+  published       Boolean              @default(false)
+  createdAt       DateTime             @default(now()) @db.Timestamptz
+  school          School               @relation(fields: [schoolId], references: [id])
+  class           ClassGroup           @relation(fields: [classId], references: [id])
+  subject         Subject              @relation(fields: [subjectId], references: [id])
+  chapter         Chapter?             @relation(fields: [chapterId], references: [id])
+  term            Term                 @relation(fields: [termId], references: [id])
+  questions       AssessmentQuestion[]
+  attempts        Attempt[]
+
+  @@index([classId, published, opensAt])
+}
+
+model AssessmentQuestion {
+  assessmentId String     @db.Uuid
+  questionId   String     @db.Uuid
+  position     Int
+  marks        Float
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  question     Question   @relation(fields: [questionId], references: [id])
+
+  @@id([assessmentId, questionId])
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  PENDING_GRADING
+  GRADED
+  UNDER_REVIEW
+  VOIDED
+}
+
+model Attempt {
+  id           String        @id @default(uuid()) @db.Uuid
+  assessmentId String        @db.Uuid
+  studentId    String        @db.Uuid
+  number       Int
+  status       AttemptStatus @default(IN_PROGRESS)
+  /// Question and option order shown to this student.
+  layout       Json
+  startedAt    DateTime      @default(now()) @db.Timestamptz
+  dueAt        DateTime      @db.Timestamptz
+  submittedAt  DateTime?     @db.Timestamptz
+  marks        Float?
+  maxMarks     Float?
+  percentage   Float?
+  passed       Boolean?
+  feedback     String?
+  /// Camera consent: time agreed, or the approved alternative.
+  cameraConsentAt DateTime?  @db.Timestamptz
+  assessment   Assessment    @relation(fields: [assessmentId], references: [id])
+  student      Student       @relation(fields: [studentId], references: [id])
+  answers      Answer[]
+  integrity    IntegrityEvent[]
+
+  @@unique([assessmentId, studentId, number])
+  @@index([studentId, submittedAt])
+}
+
+model Answer {
+  attemptId  String   @db.Uuid
+  questionId String   @db.Uuid
+  value      Json?
+  marks      Float?
+  correct    Boolean?
+  comment    String?
+  gradedById String?  @db.Uuid
+  savedAt    DateTime @default(now()) @db.Timestamptz
+  attempt    Attempt  @relation(fields: [attemptId], references: [id])
+  question   Question @relation(fields: [questionId], references: [id])
+
+  @@id([attemptId, questionId])
+}
+
+enum IntegrityKind {
+  CAMERA_DISCONNECTED
+  POOR_LIGHTING
+  NETWORK_INTERRUPTED
+  LEFT_FRAME
+  POSSIBLE_ASSISTANCE
+  LEFT_PAGE
+}
+
+enum IntegrityDecision {
+  PENDING
+  DISMISSED
+  CONFIRMED
+}
+
+/// Signals only. No image is stored, and no mark changes without a reviewer.
+model IntegrityEvent {
+  id         String            @id @default(uuid()) @db.Uuid
+  attemptId  String            @db.Uuid
+  kind       IntegrityKind
+  at         DateTime          @default(now()) @db.Timestamptz
+  warned     Boolean           @default(false)
+  decision   IntegrityDecision @default(PENDING)
+  reviewerId String?           @db.Uuid
+  reviewNote String?
+  attempt    Attempt           @relation(fields: [attemptId], references: [id])
+
+  @@index([attemptId])
+}
+
+// ───────────── Timetable, attendance, meetings ─────────────
+
+model Room {
+  id       String   @id @default(uuid()) @db.Uuid
+  schoolId String   @db.Uuid
+  name     String
+  capacity Int
+  school   School   @relation(fields: [schoolId], references: [id])
+  lessons  Lesson[]
+
+  @@unique([schoolId, name])
+}
+
+/// Minutes after midnight, Africa/Kigali. Day 1 is Monday.
+model TeacherAvailability {
+  id        String @id @default(uuid()) @db.Uuid
+  teacherId String @db.Uuid
+  day       Int
+  startMin  Int
+  endMin    Int
+  teacher   User   @relation(fields: [teacherId], references: [id])
+
+  @@index([teacherId])
+}
+
+enum LessonStatus {
+  SCHEDULED
+  CANCELLED
+  HELD
+}
+
+/// A dated lesson. Weekly timetables create one row per week of term.
+model Lesson {
+  id         String       @id @default(uuid()) @db.Uuid
+  classId    String       @db.Uuid
+  subjectId  String       @db.Uuid
+  teacherId  String       @db.Uuid
+  roomId     String?      @db.Uuid
+  startsAt   DateTime     @db.Timestamptz
+  endsAt     DateTime     @db.Timestamptz
+  online     Boolean      @default(false)
+  status     LessonStatus @default(SCHEDULED)
+  cancelNote String?
+  class      ClassGroup   @relation(fields: [classId], references: [id])
+  subject    Subject      @relation(fields: [subjectId], references: [id])
+  room       Room?        @relation(fields: [roomId], references: [id])
+  attendance Attendance[]
+  meeting    Meeting?
+
+  @@index([classId, startsAt])
+  @@index([teacherId, startsAt])
+  @@index([startsAt, status])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+model Attendance {
+  lessonId     String           @db.Uuid
+  studentId    String           @db.Uuid
+  status       AttendanceStatus
+  reason       String?
+  recordedById String           @db.Uuid
+  recordedAt   DateTime         @default(now()) @db.Timestamptz
+  lesson       Lesson           @relation(fields: [lessonId], references: [id])
+  student      Student          @relation(fields: [studentId], references: [id])
+
+  @@id([lessonId, studentId])
+  @@index([studentId])
+}
+
+model Meeting {
+  id        String         @id @default(uuid()) @db.Uuid
+  lessonId  String         @unique @db.Uuid
+  title     String
+  roomName  String         @unique
+  startedAt DateTime?      @db.Timestamptz
+  endedAt   DateTime?      @db.Timestamptz
+  lesson    Lesson         @relation(fields: [lessonId], references: [id])
+  visits    MeetingVisit[]
+}
+
+model MeetingVisit {
+  id        String    @id @default(uuid()) @db.Uuid
+  meetingId String    @db.Uuid
+  studentId String    @db.Uuid
+  joinedAt  DateTime  @default(now()) @db.Timestamptz
+  leftAt    DateTime? @db.Timestamptz
+  meeting   Meeting   @relation(fields: [meetingId], references: [id])
+  student   Student   @relation(fields: [studentId], references: [id])
+
+  @@index([meetingId, studentId])
+}
+
+model CalendarEvent {
+  id       String   @id @default(uuid()) @db.Uuid
+  schoolId String?  @db.Uuid
+  kind     String
+  title    String
+  startsAt DateTime @db.Timestamptz
+  endsAt   DateTime @db.Timestamptz
+
+  @@index([startsAt])
+}
+
+// ───────────── Notifications and reports ─────────────
+
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  template  String
+  title     String
+  body      String
+  link      String?
+  /// Same key is never stored twice, so a retry cannot notify twice.
+  dedupeKey String    @unique
+  readAt    DateTime? @db.Timestamptz
+  createdAt DateTime  @default(now()) @db.Timestamptz
+  user      User      @relation(fields: [userId], references: [id])
+  deliveries NotificationDelivery[]
+
+  @@index([userId, createdAt])
+}
+
+enum DeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+model NotificationDelivery {
+  id             String         @id @default(uuid()) @db.Uuid
+  notificationId String         @db.Uuid
+  channel        String
+  status         DeliveryStatus @default(QUEUED)
+  attempts       Int            @default(0)
+  error          String?
+  sentAt         DateTime?      @db.Timestamptz
+  notification   Notification   @relation(fields: [notificationId], references: [id])
+
+  @@unique([notificationId, channel])
+  @@index([status])
+}
+
+model NotificationTemplate {
+  key     String @id
+  subject String
+  body    String
+}
+
+/// A message from the website contact form, forwarded to the official address.
+model Enquiry {
+  id          String    @id @default(uuid()) @db.Uuid
+  name        String
+  email       String
+  phone       String?
+  message     String
+  createdAt   DateTime  @default(now()) @db.Timestamptz
+  forwardedAt DateTime? @db.Timestamptz
+  handledAt   DateTime? @db.Timestamptz
+  handledById String?   @db.Uuid
+
+  @@index([forwardedAt])
+  @@index([createdAt])
+}
+
+model PushDevice {
+  token     String   @id
+  userId    String   @db.Uuid
+  platform  String
+  updatedAt DateTime @updatedAt @db.Timestamptz
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+}
+
+enum ReportKind {
+  MIDTERM
+  END_OF_TERM
+}
+
+model AcademicReport {
+  id           String       @id @default(uuid()) @db.Uuid
+  studentId    String       @db.Uuid
+  termId       String       @db.Uuid
+  kind         ReportKind
+  /// Marks and settings frozen when generated, so a later change cannot alter it.
+  data         Json
+  status       ReviewStatus @default(DRAFT)
+  headComment  String?
+  approvedById String?      @db.Uuid
+  approvedAt   DateTime?    @db.Timestamptz
+  createdAt    DateTime     @default(now()) @db.Timestamptz
+  student      Student      @relation(fields: [studentId], references: [id])
+  term         Term         @relation(fields: [termId], references: [id])
+
+  @@unique([studentId, termId, kind])
+}

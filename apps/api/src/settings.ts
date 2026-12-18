@@ -1,0 +1,98 @@
+import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { Db } from './common.js';
+
+const percent = z.number().min(0).max(100);
+
+/**
+ * Every institutional rule that LearnHub can change. A null default means LearnHub's
+ * documents do not state the rule, and the feature that needs it says so instead of guessing.
+ */
+export const SETTINGS = {
+  'institution.name': z.string().min(1).default('LEARNHUB Ltd'),
+  'institution.email': z.email().default('info.learnhub@gmail.com'),
+  'institution.phones': z.array(z.string()).default(['+250785190422', '+250784231070']),
+  'institution.address': z.string().default('Kicukiro, Kigali, Rwanda'),
+
+  'payment.momo': z
+    .object({ number: z.string(), payee: z.string() })
+    .default({ number: '+250791391088', payee: 'Pierre Damien IRAGUHA' }),
+  /** Share of all fees charged so far in the term, due a number of days after billing or part-way through the term. */
+  'payment.plan': z
+    .array(z.object({ label: z.string().min(1), cumulativePercent: z.number().gt(0).max(100), daysAfterBilling: z.number().int().min(0).nullable(), termPercent: percent.nullable() }))
+    .min(1)
+    .refine((p) => p.at(-1)!.cumulativePercent === 100, 'The last instalment must reach 100%')
+    .refine((p) => p.every((s, i) => i === 0 || s.cumulativePercent > p[i - 1]!.cumulativePercent), 'Percentages must increase')
+    .default([
+      { label: 'Initial payment', cumulativePercent: 10, daysAfterBilling: 14, termPercent: null },
+      { label: 'Second payment', cumulativePercent: 50, daysAfterBilling: null, termPercent: 50 },
+      { label: 'Final payment', cumulativePercent: 100, daysAfterBilling: null, termPercent: 90 },
+    ]),
+
+  'admission.registration_pattern': z.string().regex(/\{SEQ:\d+\}/).default('LH/{YYYY}/{SEQ:4}'),
+  'admission.min_years_o_level': z.number().int().min(0).default(5),
+  'admission.min_years_a_level': z.number().int().min(0).default(1),
+  'admission.required_documents': z
+    .array(z.enum(['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT', 'A_LEVEL_RESULT']))
+    .default(['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT']),
+  'admission.max_file_mb': z.number().min(1).max(25).default(10),
+
+  'video.min_minutes': z.number().min(0).default(30),
+  'video.max_minutes': z.number().min(1).default(60),
+
+  'assessment.pass_mark': percent.default(50),
+  'assessment.extra_attempts': z.number().int().min(0).max(10).default(3),
+  'integrity.warning_limit': z.number().int().min(0).default(4),
+
+  'reports.grades': z.array(z.object({ grade: z.string(), from: percent })).nullable().default(null),
+  'reports.weights': z
+    .object({ QUIZ: percent, CHAPTER_TEST: percent, ASSIGNMENT: percent, MIDTERM: percent, END_OF_TERM: percent })
+    .refine((w) => Math.abs(Object.values(w).reduce((a, b) => a + b, 0) - 100) < 0.001, 'Weights must add up to 100')
+    .nullable()
+    .default(null),
+  /** Which attempt counts on a report when an assessment was taken more than once. */
+  'reports.attempt': z.enum(['BEST', 'LATEST']).default('BEST'),
+  'reports.show_position': z.boolean().default(false),
+
+  /** Address of a Jitsi-compatible video server, such as https://meet.example.rw. */
+  'meetings.server': z.url({ protocol: /^https$/ }).nullable().default(null),
+
+  'attendance.alert_absences': z.number().int().min(1).default(3),
+  'reminders.lesson_minutes': z.number().int().min(5).max(1440).default(60),
+  'security.require_mfa': z.boolean().default(true),
+  'roles.permissions': z.record(z.string(), z.array(z.string())).default({}),
+} as const;
+
+export type SettingKey = keyof typeof SETTINGS;
+export type SettingValue<K extends SettingKey> = z.output<(typeof SETTINGS)[K]>;
+export const isSettingKey = (key: string): key is SettingKey => Object.hasOwn(SETTINGS, key);
+
+/** Keys anyone may read, used by the public website and student pages. */
+export const PUBLIC_SETTINGS: SettingKey[] = [
+  'institution.name', 'institution.email', 'institution.phones', 'institution.address',
+];
+
+@Injectable()
+export class Settings {
+  private cache: { at: number; rows: Map<string, unknown> } | null = null;
+
+  constructor(private readonly db: Db) {}
+
+  async get<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
+    if (!this.cache || Date.now() - this.cache.at > 10_000) {
+      const rows = await this.db.setting.findMany();
+      this.cache = { at: Date.now(), rows: new Map(rows.map((r) => [r.key, r.value])) };
+    }
+    return SETTINGS[key].parse(this.cache.rows.has(key) ? this.cache.rows.get(key) : undefined) as SettingValue<K>;
+  }
+
+  async all(keys = Object.keys(SETTINGS) as SettingKey[]): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    for (const key of keys) out[key] = await this.get(key);
+    return out;
+  }
+
+  forget(): void {
+    this.cache = null;
+  }
+}

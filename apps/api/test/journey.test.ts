@@ -1,0 +1,524 @@
+import assert from 'node:assert/strict';
+import { after, before, describe, test } from 'node:test';
+import { Client, PASSWORD, PDF, setup, start, teardown, world } from './helpers.ts';
+
+let app: Awaited<ReturnType<typeof start>>['app'];
+let db: Awaited<ReturnType<typeof start>>['db'];
+let w: Awaited<ReturnType<typeof world>>;
+const ok = (r: { status: number; body: unknown }, status = 200) => assert.equal(r.status, status, JSON.stringify(r.body));
+const linkToken = (body: string) => /token=([\w-]+)/.exec(body)![1]!;
+
+before(async () => {
+  await setup();
+  ({ app, db } = await start());
+  w = await world(app, db);
+});
+after(async () => {
+  await app?.close();
+  await teardown();
+});
+
+const details = (n: number) => ({
+  personal: { fullName: `Applicant ${n}`, birthDate: '2001-02-03', gender: 'FEMALE', nationality: 'Rwandan', idType: 'NATIONAL_ID', idNumber: String(1200180000000000 + n), phone: '+250780000000', province: 'Kigali', district: 'Kicukiro', sector: 'Test', cell: 'Test' },
+  guardian: { fullName: 'Parent', relationship: 'Mother', phone: '+250780000001', address: 'Kigali' },
+  academic: { previousSchool: 'A school', highestLevel: 'O_LEVEL', oLevelYear: 2018, examYear: 2027, privateCandidate: true },
+});
+
+/** Register, confirm email, apply, be approved. */
+async function approved(n: number, school = w.own.id, officer = w.as.affairs): Promise<{ me: Client; studentId: string; userId: string }> {
+  const email = `new${n}@example.test`;
+  const me = new Client(app);
+  ok(await me.post('/auth/register', { email, fullName: `Applicant ${n}`, password: PASSWORD }), 202);
+  const user = await db.user.findUniqueOrThrow({ where: { email } });
+  const mail = await db.notification.findFirstOrThrow({ where: { userId: user.id, template: 'account.verify' } });
+  ok(await me.post('/auth/verify', { token: linkToken(mail.body) }));
+  await me.login(email);
+  ok(await me.patch('/application', { schoolId: school, combinationId: w.mcb.id, programme: 'ONLINE', ...details(n) }));
+  for (const type of ['NATIONAL_ID', 'O_LEVEL_RESULT']) ok(await me.upload(`/application/documents?type=${type}`, PDF, 'scan.pdf'), 201);
+  ok(await me.upload('/application/documents?type=PASSPORT_PHOTO', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(50)]), 'photo.png'), 201);
+  ok(await me.post('/application/submit'));
+  const application = await db.application.findUniqueOrThrow({ where: { userId: user.id }, include: { documents: true } });
+  for (const d of application.documents) ok(await officer.post(`/applications/documents/${d.id}/review`, { status: 'ACCEPTED' }));
+  ok(await officer.post(`/applications/${application.id}/decide`, { decision: 'APPROVE' }));
+  const student = await db.student.findUniqueOrThrow({ where: { userId: user.id } });
+  return { me, studentId: student.id, userId: user.id };
+}
+
+async function pay(s: { me: Client }, amount: number, reference: string): Promise<string> {
+  const r = await s.me.upload('/finance/claims', PDF, 'proof.pdf', { amount: String(amount), channel: 'MOMO', reference, paidAt: w.today });
+  ok(r, 201);
+  return r.body.id;
+}
+async function enrolled(n: number, classId: string | null, school = w.own.id, officer = w.as.affairs) {
+  const s = await approved(n, school, officer);
+  ok(await w.as.accountant.post(`/finance/claims/${await pay(s, 20_000, `ENROL${n}`)}/verify`, { checkedAgainstRecords: true }));
+  if (classId) ok(await officer.patch(`/students/${s.studentId}`, { classId }));
+  return s;
+}
+
+describe('sign-in and access', () => {
+  test('every route refuses visitors unless it is public', async () => {
+    const visitor = new Client(app);
+    for (const path of ['/auth/me', '/applications', '/finance/overview', '/students', '/admin/users', '/library', '/my/assessments', '/reports', '/dashboard', '/system/status', '/catalogue', '/schedule', '/classes']) {
+      ok(await visitor.get(path), 401);
+    }
+    ok(await visitor.get('/public/site'));
+    ok(await visitor.get('/system/health'));
+  });
+
+  test('privileged staff need a sign-in code before anything else', async () => {
+    const c = await new Client(app).login('affairs@example.test');
+    const r = await c.get('/applications');
+    ok(r, 403);
+    assert.equal(r.body.code, 'MFA_REQUIRED');
+  });
+
+  test('browser requests without the LearnHub header are refused', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email: 'a@b.rw', password: 'x' } });
+    assert.equal(r.statusCode, 403);
+  });
+
+  test('the demo sign-in does not exist outside the demo', async () => {
+    ok(await new Client(app).post('/auth/demo', { role: 'MAIN_ADMIN' }), 404);
+  });
+
+  test('an account locks after eight wrong passwords', async () => {
+    await db.user.create({ data: { email: 'locked@example.test', fullName: 'L', role: 'STUDENT', status: 'ACTIVE', passwordHash: w.passwordHash } });
+    const c = new Client(app);
+    for (let i = 0; i < 8; i++) ok(await c.post('/auth/login', { email: 'locked@example.test', password: 'wrong' }), 401);
+    ok(await c.post('/auth/login', { email: 'locked@example.test', password: PASSWORD }), 429);
+  });
+
+  test('registration does not reveal that an email already exists', async () => {
+    const a = await new Client(app).post('/auth/register', { email: 'head@example.test', fullName: 'X', password: PASSWORD });
+    const b = await new Client(app).post('/auth/register', { email: 'fresh@example.test', fullName: 'X', password: PASSWORD });
+    assert.deepEqual([a.status, a.body], [b.status, b.body]);
+  });
+
+  test('a password reset link works once and ends other sessions', async () => {
+    const user = await db.user.create({ data: { email: 'forgetful@example.test', fullName: 'F', role: 'STUDENT', status: 'ACTIVE', passwordHash: w.passwordHash } });
+    const old = await new Client(app).login(user.email);
+    ok(await new Client(app).post('/auth/forgot', { email: user.email }), 202);
+    const mail = await db.notification.findFirstOrThrow({ where: { userId: user.id, template: 'account.reset' } });
+    const body = { token: linkToken(mail.body), password: `New-${PASSWORD}` };
+    ok(await new Client(app).post('/auth/reset', body));
+    ok(await new Client(app).post('/auth/reset', body), 404);
+    ok(await old.get('/auth/me'), 401);
+    await new Client(app).login(user.email, body.password);
+    const list = await old.get('/notifications');
+    ok(list, 401);
+  });
+
+  test('each role is refused work that belongs to others', async () => {
+    const refused: [keyof typeof w.as, string, string][] = [
+      ['teacher', 'GET', '/applications'], ['teacher', 'GET', '/finance/overview'], ['teacher', 'GET', '/admin/users'], ['affairs', 'GET', '/finance/claims'], ['affairs', 'GET', '/admin/audit'],
+      ['accountant', 'GET', '/applications'], ['accountant', 'PUT', '/finance/fees'], ['head', 'PUT', '/admin/settings/assessment.pass_mark'], ['head', 'POST', '/admin/users'], ['head', 'GET', '/system/status'], ['admin', 'GET', '/library'],
+    ];
+    for (const [who, method, path] of refused) assert.equal((await w.as[who].call(method, path, method === 'GET' ? undefined : {})).status, 403, `${who} ${method} ${path}`);
+  });
+
+  test('settings cannot hand a reserved power to another role', async () => {
+    ok(await w.as.admin.put('/admin/settings/roles.permissions', { value: { ACCOUNTANT: ['finance.adjust'] } }), 400);
+    ok(await w.as.admin.put('/admin/settings/roles.permissions', { value: { STUDENT: ['finance.view'] } }), 400);
+  });
+});
+
+describe('admission and payment', () => {
+  test('from application to registration number', async () => {
+    const s = await approved(1);
+    const account = await s.me.get('/finance/mine');
+    ok(account);
+    assert.equal(account.body.summary.totalFees, 110_000);
+    assert.equal(account.body.initial.amount, 11_000);
+    assert.equal(account.body.student.registrationNumber, null);
+    ok(await s.me.get('/library'), 403);
+
+    const first = await pay(s, 5_000, 'PAY-A');
+    assert.equal((await s.me.get('/finance/mine')).body.summary.paid, 0, 'a claim alone changes nothing');
+    ok(await w.as.accountant.post(`/finance/claims/${first}/verify`, {}), 400);
+    const r1 = await w.as.accountant.post(`/finance/claims/${first}/verify`, { checkedAgainstRecords: true });
+    ok(r1);
+    assert.equal(r1.body.registrationNumber, null, '5 000 is below the first payment');
+    const r2 = await w.as.accountant.post(`/finance/claims/${await pay(s, 6_000, 'PAY-B')}/verify`, { checkedAgainstRecords: true });
+    assert.match(r2.body.registrationNumber, /^LH\/\d{4}\/\d{4}$/);
+    ok(await s.me.get('/library'));
+    ok(await w.as.accountant.post(`/finance/claims/${first}/verify`, { checkedAgainstRecords: true }), 409);
+
+    const entry = (await s.me.get('/finance/mine')).body.entries.find((e: any) => e.receipt);
+    const receipt = await s.me.get(`/finance/receipts/${entry.receipt.id}`);
+    ok(receipt);
+    assert.equal(receipt.raw.subarray(0, 5).toString(), '%PDF-');
+  });
+
+  test('the same payment reference cannot be claimed twice', async () => {
+    const s = await approved(2);
+    await pay(s, 1000, 'SAME1');
+    ok(await s.me.upload('/finance/claims', PDF, 'p.pdf', { amount: '1000', channel: 'MOMO', reference: 'same1', paidAt: w.today }), 409);
+  });
+
+  test('two accountants verifying together count the payment once', async () => {
+    const s = await approved(3);
+    const id = await pay(s, 12_000, 'RACE1');
+    const results = await Promise.all([w.as.accountant, w.as.accountant2, w.as.accountant, w.as.accountant2].map((c) => c.post(`/finance/claims/${id}/verify`, { checkedAgainstRecords: true })));
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409, 409]);
+    assert.equal((await s.me.get('/finance/mine')).body.summary.paid, 12_000);
+  });
+
+  test('registration numbers are unique when many are issued together', async () => {
+    const list = [];
+    for (let n = 10; n < 16; n++) list.push(await approved(n));
+    const claims = await Promise.all(list.map((s, i) => pay(s, 11_000, `MANY${i}`)));
+    const numbers = (await Promise.all(claims.map((id) => w.as.accountant.post(`/finance/claims/${id}/verify`, { checkedAgainstRecords: true })))).map((r) => r.body.registrationNumber);
+    assert.equal(new Set(numbers).size, 6, JSON.stringify(numbers));
+    assert.ok(numbers.every(Boolean));
+  });
+
+  test('whoever records cash cannot verify it', async () => {
+    const s = await approved(4);
+    const r = await w.as.accountant.post(`/finance/students/${s.studentId}/payments`, { amount: 11_000, channel: 'CASH', reference: 'CASH-0001', paidAt: w.today });
+    ok(r, 201);
+    ok(await w.as.accountant.post(`/finance/claims/${r.body.id}/verify`, { checkedAgainstRecords: true }), 403);
+    ok(await w.as.accountant2.post(`/finance/claims/${r.body.id}/verify`, { checkedAgainstRecords: true }));
+  });
+
+  test('a correction needs the Main Administrator, and history stays', async () => {
+    const s = await enrolled(5, null);
+    const entry = await db.ledgerEntry.findFirstOrThrow({ where: { studentId: s.studentId, kind: 'PAYMENT' } });
+    const r = await w.as.accountant.post('/finance/adjustments', { kind: 'REVERSAL', targetEntryId: entry.id, reason: 'Wrong student' });
+    ok(r, 201);
+    ok(await w.as.accountant.post(`/finance/adjustments/${r.body.id}/decide`, { approve: true }), 403);
+    ok(await w.as.admin.post(`/finance/adjustments/${r.body.id}/decide`, { approve: true }));
+    assert.equal((await s.me.get('/finance/mine')).body.summary.paid, 0);
+    await assert.rejects(db.ledgerEntry.delete({ where: { id: entry.id } }), /append-only/);
+    await assert.rejects(db.ledgerEntry.update({ where: { id: entry.id }, data: { amount: 1 } }), /append-only/);
+    await assert.rejects(db.auditLog.deleteMany({}), /append-only/);
+  });
+
+  test('a registration number changes only through the recorded correction', async () => {
+    const s = await enrolled(6, null);
+    await assert.rejects(db.student.update({ where: { id: s.studentId }, data: { registrationNumber: 'X' } }), /fixed once issued/);
+    ok(await w.as.affairs.post(`/students/${s.studentId}/registration-number`, { registrationNumber: 'LH/2026/9999', reason: 'x' }), 403);
+    ok(await w.as.admin.post(`/students/${s.studentId}/registration-number`, { registrationNumber: 'LH/2026/9999', reason: 'Typing error' }));
+  });
+
+  test('a partner school student is billed 50 000 and stays private to that school', async () => {
+    const s = await enrolled(7, null, w.partner.id, w.as.pAffairs);
+    assert.equal((await s.me.get('/finance/mine')).body.summary.totalFees, 50_000);
+    const application = await db.application.findUniqueOrThrow({ where: { userId: s.userId }, include: { documents: true } });
+    ok(await w.as.affairs.get(`/applications/${application.id}`), 404);
+    ok(await w.as.affairs.get(`/applications/documents/${application.documents[0]!.id}`), 404);
+    ok(await w.as.affairs.patch(`/students/${s.studentId}`, { status: 'SUSPENDED' }), 404);
+    const list = await w.as.head.get('/students');
+    assert.ok(!list.body.some((x: any) => x.id === s.studentId));
+  });
+
+  test('a course outside the NESA list is open, but the notice must be accepted', async () => {
+    const bcg = await db.combination.findUniqueOrThrow({ where: { code: 'BCG' } });
+    await db.user.create({ data: { email: 'bcg@example.test', fullName: 'B', role: 'STUDENT', status: 'ACTIVE', passwordHash: w.passwordHash, application: { create: {} } } });
+    const me = await new Client(app).login('bcg@example.test');
+    ok(await me.patch('/application', { schoolId: w.own.id, combinationId: bcg.id, programme: 'DAY', ...details(90) }));
+    const r = await me.post('/application/submit');
+    ok(r, 400);
+    assert.match(r.body.message, /notice/);
+    ok(await me.patch('/application', { noticeAccepted: true }));
+    assert.match((await me.post('/application/submit')).body.message, /documents are missing/);
+  });
+
+  test('files are checked by content, not by name', async () => {
+    const me = await new Client(app).login('bcg@example.test');
+    ok(await me.upload('/application/documents?type=NATIONAL_ID', Buffer.from('<script>alert(1)</script>'), 'id.pdf'), 400);
+    ok(await me.upload('/application/documents?type=NATIONAL_ID', Buffer.concat([PDF, Buffer.alloc(11 * 1048576)]), 'id.pdf'), 413);
+  });
+
+  test('a student cannot open another student\'s receipt or documents', async () => {
+    const a = await enrolled(8, null);
+    const b = await enrolled(9, null);
+    const receipt = await db.receipt.findFirstOrThrow({ where: { entry: { studentId: a.studentId } } });
+    const doc = await db.document.findFirstOrThrow({ where: { application: { userId: a.userId } } });
+    ok(await b.me.get(`/finance/receipts/${receipt.id}`), 404);
+    ok(await b.me.get(`/application/documents/${doc.id}`), 404);
+    ok(await a.me.get(`/application/documents/${doc.id}`));
+  });
+
+  test('finance totals match the ledger, and the export blocks formulas', async () => {
+    const o = (await w.as.accountant.get('/finance/overview')).body;
+    const each = (await w.as.accountant.get('/finance/students')).body as any[];
+    assert.equal(o.collected, each.reduce((n, s) => n + s.paid, 0));
+    assert.equal(o.expected, each.reduce((n, s) => n + s.totalFees, 0));
+    const csv = await w.as.accountant.get(`/finance/export.csv?from=${w.today}&to=${w.today}`);
+    ok(csv);
+    assert.ok(!/(^|,)"[=+@-]/m.test(csv.raw.toString()));
+  });
+});
+
+describe('teaching', () => {
+  let classId: string;
+  let pupil: Awaited<ReturnType<typeof enrolled>>;
+  let outsider: Awaited<ReturnType<typeof enrolled>>;
+  let chapterId: string;
+
+  before(async () => {
+    const group = await w.as.head.post('/classes', { combinationId: w.mcb.id, name: 'MCB A', programme: 'ONLINE', capacity: 5 });
+    ok(group, 201);
+    classId = group.body.id;
+    for (const [t, s] of [['teacher', 'MATH001'], ['teacher2', 'CHEM002']] as const) ok(await w.as.head.post(`/classes/${classId}/teachers`, { teacherId: w.users[t].id, subjectId: w.subjects[s] }), 201);
+    ok(await w.as.head.post(`/classes/${classId}/teachers`, { teacherId: w.users.pTeacher.id, subjectId: w.subjects.MATH001 }), 400);
+    const chapter = await w.as.admin.post(`/catalogue/subjects/${w.subjects.MATH001}/chapters`, { number: 1, title: 'Algebra' });
+    ok(chapter, 201);
+    chapterId = chapter.body.id;
+    pupil = await enrolled(30, classId);
+    outsider = await enrolled(31, null);
+  });
+
+  test('material is invisible until approved, and the old version stays until a new one is approved', async () => {
+    const t = w.as.teacher;
+    ok(await w.as.teacher2.post('/content', { subjectId: w.subjects.MATH001, chapterId, kind: 'NOTES', title: 'x', objective: 'x' }), 403);
+    const m = await t.post('/content', { subjectId: w.subjects.MATH001, chapterId, kind: 'NOTES', title: 'Algebra notes', objective: 'Solve' });
+    ok(m, 201);
+    const v1 = await t.upload(`/content/${m.body.id}/versions`, PDF, 'n.pdf');
+    ok(v1, 201);
+    ok(await t.post(`/content/${m.body.id}/submit`));
+    assert.equal((await pupil.me.get('/library')).body.length, 0);
+    ok(await pupil.me.get(`/library/${m.body.id}/file`), 404);
+    ok(await t.post(`/content/versions/${v1.body.id}/review`, { decision: 'APPROVE' }), 403);
+    ok(await w.as.pHead.post(`/content/versions/${v1.body.id}/review`, { decision: 'APPROVE' }), 404);
+    ok(await w.as.head.post(`/content/versions/${v1.body.id}/review`, { decision: 'APPROVE' }));
+    assert.equal((await pupil.me.get('/library')).body.length, 1);
+    ok(await pupil.me.get(`/library/${m.body.id}/file?download=1`), 403);
+
+    const v2 = await t.upload(`/content/${m.body.id}/versions`, PDF, 'n2.pdf');
+    ok(await t.post(`/content/${m.body.id}/submit`));
+    ok(await w.as.head.post(`/content/versions/${v2.body.id}/review`, { decision: 'REJECT', reason: 'Fix page 2' }));
+    const material = await db.material.findUniqueOrThrow({ where: { id: m.body.id } });
+    assert.equal(material.publishedId, v1.body.id);
+  });
+
+  test('a student of another combination does not see the material', async () => {
+    const meg = await db.combination.findUniqueOrThrow({ where: { code: 'HEL' } });
+    await db.student.update({ where: { id: outsider.studentId }, data: { combinationId: meg.id } });
+    assert.equal((await outsider.me.get('/library')).body.length, 0);
+    await db.student.update({ where: { id: outsider.studentId }, data: { combinationId: w.mcb.id } });
+  });
+
+  test('exam: answers stay hidden, marking is exact, three more attempts, then remedial', async () => {
+    const t = w.as.teacher;
+    const made = await t.post('/assessments/questions', {
+      questions: [
+        { type: 'MULTIPLE_CHOICE', chapterId, prompt: '2 + 2?', options: { choices: [{ id: 'a', text: '3' }, { id: 'b', text: '4' }] }, key: { correct: 'b' }, explanation: 'SECRET-EXPLANATION' },
+        { type: 'NUMERICAL', chapterId, prompt: '10 / 4?', options: {}, key: { value: 2.5, tolerance: 0 } },
+        { type: 'ESSAY', chapterId, prompt: 'Why?', options: {}, key: {} },
+      ],
+    });
+    ok(made, 201);
+    const base = { classId, subjectId: w.subjects.MATH001, termId: w.term.id, durationMinutes: 30, opensAt: new Date(Date.now() - 60_000).toISOString(), closesAt: new Date(Date.now() + 3_600_000).toISOString(), showAnswers: true };
+    const a = await t.post('/assessments', { ...base, kind: 'CHAPTER_TEST', title: 'Objective', questions: made.body.ids.slice(0, 2).map((questionId: string) => ({ questionId, marks: 5 })) });
+    ok(a, 201);
+    ok(await pupil.me.post(`/my/assessments/${a.body.id}/start`), 404);
+    ok(await t.post(`/assessments/${a.body.id}/publish`));
+    ok(await outsider.me.post(`/my/assessments/${a.body.id}/start`), 404);
+    const [q1, q2] = made.body.ids;
+
+    for (let n = 1; n <= 4; n++) {
+      const s = await pupil.me.post(`/my/assessments/${a.body.id}/start`);
+      ok(s, 201);
+      const again = await pupil.me.post(`/my/assessments/${a.body.id}/start`);
+      assert.equal(again.body.attemptId, s.body.attemptId, 'opening twice continues the same attempt');
+      const paper = await pupil.me.get(`/my/assessments/attempts/${s.body.attemptId}`);
+      ok(paper);
+      assert.ok(!/SECRET|"correct"|"key"|tolerance/.test(JSON.stringify(paper.body)), 'the paper must not contain answers');
+      ok(await outsider.me.get(`/my/assessments/attempts/${s.body.attemptId}`), 404);
+      ok(await pupil.me.put(`/my/assessments/attempts/${s.body.attemptId}/answers`, { answers: { [q1]: 'a', [q2]: 'nothing' } }));
+      const result = await pupil.me.post(`/my/assessments/attempts/${s.body.attemptId}/submit`);
+      ok(result);
+      assert.equal(result.body.percentage, 0);
+      assert.equal(result.body.next.state, n < 4 ? 'MAY_ATTEMPT' : 'REMEDIAL');
+      assert.equal(/SECRET/.test(JSON.stringify(result.body)), n === 4, 'answers appear only when no attempts are left');
+      ok(await pupil.me.put(`/my/assessments/attempts/${s.body.attemptId}/answers`, { answers: { [q1]: 'b' } }), 409);
+    }
+    ok(await pupil.me.post(`/my/assessments/${a.body.id}/start`), 409);
+    const last = await db.attempt.findFirstOrThrow({ where: { assessmentId: a.body.id, number: 4 } });
+    const result = await pupil.me.get(`/my/assessments/attempts/${last.id}/result`);
+    assert.equal(result.body.weakTopics[0].title, 'Chapter 1: Algebra');
+    assert.equal(result.body.weakTopics[0].materials.length, 1, 'recommends the approved notes');
+
+    const e = await t.post('/assessments', { ...base, kind: 'MIDTERM', title: 'With essay', questions: [{ questionId: q1, marks: 5 }, { questionId: made.body.ids[2], marks: 5 }] });
+    ok(await t.post(`/assessments/${e.body.id}/publish`));
+    const s = await pupil.me.post(`/my/assessments/${e.body.id}/start`);
+    ok(await pupil.me.put(`/my/assessments/attempts/${s.body.attemptId}/answers`, { answers: { [q1]: 'b', [made.body.ids[2]]: 'Because' } }));
+    assert.equal((await pupil.me.post(`/my/assessments/attempts/${s.body.attemptId}/submit`)).body.status, 'PENDING_GRADING');
+    ok(await w.as.teacher2.put(`/assessments/attempts/${s.body.attemptId}/grades`, { grades: [] }), 404);
+    ok(await t.put(`/assessments/attempts/${s.body.attemptId}/grades`, { grades: [{ questionId: q1, marks: 5 }] }), 403);
+    ok(await t.put(`/assessments/attempts/${s.body.attemptId}/grades`, { grades: [{ questionId: made.body.ids[2], marks: 6 }] }), 400);
+    const graded = await t.put(`/assessments/attempts/${s.body.attemptId}/grades`, { grades: [{ questionId: made.body.ids[2], marks: 3 }] });
+    ok(graded);
+    assert.equal(graded.body.percentage, 80);
+  });
+
+  test('the time limit is kept by the server', async () => {
+    const { Assessments } = await import('../dist/assessment.js');
+    const q = await db.question.findFirstOrThrow({ where: { type: 'MULTIPLE_CHOICE' } });
+    const a = await db.assessment.create({ data: { schoolId: w.own.id, classId, subjectId: w.subjects.MATH001!, termId: w.term.id, authorId: w.users.teacher.id, kind: 'QUIZ', title: 'Timed', durationMinutes: 1, passMark: 50, opensAt: new Date(Date.now() - 1000), closesAt: new Date(Date.now() + 3_600_000), published: true, questions: { create: [{ questionId: q.id, position: 0, marks: 2 }] } } });
+    const s = await pupil.me.post(`/my/assessments/${a.id}/start`);
+    ok(await pupil.me.put(`/my/assessments/attempts/${s.body.attemptId}/answers`, { answers: { [q.id]: 'b' } }));
+    await db.attempt.update({ where: { id: s.body.attemptId }, data: { dueAt: new Date(Date.now() - 60_000) } });
+    ok(await pupil.me.put(`/my/assessments/attempts/${s.body.attemptId}/answers`, { answers: { [q.id]: 'a' } }), 409);
+    await app.get(Assessments).closeExpired();
+    const done = await db.attempt.findUniqueOrThrow({ where: { id: s.body.attemptId } });
+    assert.deepEqual([done.status, done.percentage], ['GRADED', 100]);
+  });
+
+  test('camera signals alone never change a mark', async () => {
+    const q = await db.question.findFirstOrThrow({ where: { type: 'MULTIPLE_CHOICE' } });
+    const a = await db.assessment.create({ data: { schoolId: w.own.id, classId, subjectId: w.subjects.MATH001!, termId: w.term.id, authorId: w.users.teacher.id, kind: 'QUIZ', title: 'Camera', durationMinutes: 10, passMark: 50, cameraRequired: true, opensAt: new Date(Date.now() - 1000), closesAt: new Date(Date.now() + 3_600_000), published: true, questions: { create: [{ questionId: q.id, position: 0, marks: 2 }] } } });
+    assert.equal((await pupil.me.post(`/my/assessments/${a.id}/start`)).body.code, 'CAMERA_CONSENT');
+    const id = (await pupil.me.post(`/my/assessments/${a.id}/start`, { cameraConsent: true })).body.attemptId;
+    ok(await pupil.me.put(`/my/assessments/attempts/${id}/answers`, { answers: { [q.id]: 'b' } }));
+    for (let i = 0; i < 6; i++) ok(await pupil.me.post(`/my/assessments/attempts/${id}/integrity`, { kind: 'POOR_LIGHTING' }));
+    for (let i = 0; i < 5; i++) ok(await pupil.me.post(`/my/assessments/attempts/${id}/integrity`, { kind: 'LEFT_FRAME' }));
+    const r = await pupil.me.post(`/my/assessments/attempts/${id}/submit`);
+    assert.equal(r.body.status, 'UNDER_REVIEW');
+    assert.equal((await db.attempt.findUniqueOrThrow({ where: { id } })).marks, 2, 'the mark is kept during review');
+    const events = await db.integrityEvent.findMany({ where: { attemptId: id } });
+    const poor = events.filter((e) => e.kind === 'POOR_LIGHTING').map((e) => e.id);
+    const left = events.filter((e) => e.kind === 'LEFT_FRAME').map((e) => e.id);
+    ok(await w.as.head.post(`/assessments/integrity/${id}/decide`, { confirmed: poor, note: 'x', voidAttempt: true }), 400);
+    ok(await w.as.head.post(`/assessments/integrity/${id}/decide`, { confirmed: left.slice(0, 4), note: 'x', voidAttempt: true }), 400);
+    ok(await w.as.head.post(`/assessments/integrity/${id}/decide`, { confirmed: [], note: 'Student explained', voidAttempt: false }));
+    const cleared = await pupil.me.get(`/my/assessments/attempts/${id}/result`);
+    assert.deepEqual([cleared.body.status, cleared.body.percentage], ['GRADED', 100]);
+  });
+
+  test('timetable refuses clashes, and the database does too', async () => {
+    const t = w.as.teacher;
+    ok(await t.put('/schedule/availability', { periods: [1, 2, 3, 4, 5, 6, 7].map((d) => ({ day: d, startMin: 480, endMin: 1080 })) }));
+    const from = w.plus(2).toISOString().slice(0, 10);
+    const body = { classId, subjectId: w.subjects.MATH001, teacherId: w.users.teacher.id, online: true, from, to: w.plus(17).toISOString().slice(0, 10), start: 540, end: 600 };
+    const r = await w.as.head.post('/schedule/lessons', body);
+    ok(r, 201);
+    assert.equal(r.body.created, 3);
+    ok(await w.as.head.post('/schedule/lessons', { ...body, start: 570, end: 630 }), 409);
+    ok(await w.as.head.post('/schedule/lessons', { ...body, start: 1080, end: 1140 }), 409);
+    ok(await w.as.head.post('/schedule/lessons', { ...body, start: 600, end: 660 }), 201);
+    ok(await w.as.pHead.post('/schedule/lessons', body), 404);
+    const l = await db.lesson.findFirstOrThrow({ where: { classId } });
+    await assert.rejects(db.lesson.create({ data: { classId, subjectId: l.subjectId, teacherId: l.teacherId, startsAt: l.startsAt, endsAt: l.endsAt } }));
+  });
+
+  test('a lesson reminder goes out once, and again only if the lesson moves', async () => {
+    const { Worker } = await import('../dist/worker.js');
+    const worker = app.get(Worker);
+    const lesson = await db.lesson.findFirstOrThrow({ where: { classId }, orderBy: { startsAt: 'asc' } });
+    const now = new Date(lesson.startsAt.getTime() - 59 * 60_000);
+    const count = () => db.notification.count({ where: { template: 'lesson.reminder' } });
+    await worker.lessonReminders(new Date(lesson.startsAt.getTime() - 61 * 60_000));
+    assert.equal(await count(), 0);
+    await Promise.all([worker.lessonReminders(now), worker.lessonReminders(now)]);
+    await worker.lessonReminders(now);
+    assert.equal(await count(), 2, 'one teacher and one student');
+  });
+
+  test('attendance, reports and the head teacher signature', async () => {
+    const lesson = await db.lesson.create({ data: { classId, subjectId: w.subjects.MATH001!, teacherId: w.users.teacher.id, startsAt: new Date(Date.now() - 7_200_000), endsAt: new Date(Date.now() - 3_600_000) } });
+    ok(await w.as.teacher2.put(`/schedule/lessons/${lesson.id}/register`, { marks: [{ studentId: pupil.studentId, status: 'PRESENT' }] }), 404);
+    ok(await w.as.teacher.put(`/schedule/lessons/${lesson.id}/register`, { marks: [{ studentId: outsider.studentId, status: 'PRESENT' }] }), 400);
+    ok(await w.as.teacher.put(`/schedule/lessons/${lesson.id}/register`, { marks: [{ studentId: pupil.studentId, status: 'LATE' }] }));
+
+    ok(await w.as.head.post('/reports/prepare', { classId, termId: w.term.id, kind: 'END_OF_TERM' }));
+    const report = await db.academicReport.findFirstOrThrow({ where: { studentId: pupil.studentId } });
+    const data = report.data as any;
+    const maths = data.subjects.find((s: any) => s.name === 'Mathematics');
+    assert.equal(maths.percentage, null, 'no weights are set, so no total is invented');
+    assert.equal(maths.grade, null);
+    assert.equal(data.attendance.percentage, 100);
+    assert.equal((await pupil.me.get('/reports/mine')).body.length, 0);
+    ok(await pupil.me.get(`/reports/${report.id}/pdf`), 404);
+    ok(await w.as.admin.post('/reports/approve', { ids: [report.id] }), 403);
+    assert.equal((await w.as.pHead.post('/reports/approve', { ids: [report.id] })).body.approved, 0);
+    assert.equal((await w.as.head.post('/reports/approve', { ids: [report.id] })).body.approved, 1);
+    const pdf = await pupil.me.get(`/reports/${report.id}/pdf`);
+    ok(pdf);
+    assert.equal(pdf.raw.subarray(0, 5).toString(), '%PDF-');
+    ok(await outsider.me.get(`/reports/${report.id}/pdf`), 404);
+    assert.equal((await w.as.head.post('/reports/prepare', { classId, termId: w.term.id, kind: 'END_OF_TERM' })).body.alreadyApproved, 1);
+  });
+
+  test('online class: the teacher opens it, only the class may join', async () => {
+    ok(await w.as.admin.put('/admin/settings/meetings.server', { value: 'https://meet.example.test' }));
+    const lesson = await db.lesson.create({ data: { classId, subjectId: w.subjects.MATH001!, teacherId: w.users.teacher.id, online: true, startsAt: new Date(Date.now() + 300_000), endsAt: new Date(Date.now() + 3_600_000) } });
+    ok(await pupil.me.post(`/schedule/lessons/${lesson.id}/join`), 409);
+    ok(await w.as.teacher.post(`/schedule/lessons/${lesson.id}/join`));
+    ok(await outsider.me.post(`/schedule/lessons/${lesson.id}/join`), 404);
+    const j = await pupil.me.post(`/schedule/lessons/${lesson.id}/join`);
+    ok(j);
+    assert.match(j.body.url, /^https:\/\/meet\.example\.test\/learnhub-/);
+    ok(await pupil.me.post(`/schedule/visits/${j.body.visitId}`), 204);
+    ok(await w.as.teacher.post(`/schedule/lessons/${lesson.id}/end`));
+    ok(await pupil.me.post(`/schedule/lessons/${lesson.id}/join`), 409);
+  });
+
+  test('a video is converted, streamed through a signed link, and cannot be downloaded', async () => {
+    const { execFileSync } = await import('node:child_process');
+    const { readFileSync, mkdtempSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const { tmpdir } = await import('node:os');
+    const ffmpeg = (await import('ffmpeg-static')).default as unknown as string;
+    const file = join(mkdtempSync(join(tmpdir(), 'lh-')), 'v.mp4');
+    execFileSync(ffmpeg, ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=15:duration=8', '-pix_fmt', 'yuv420p', file]);
+    const t = w.as.teacher;
+    const m = await t.post('/content', { subjectId: w.subjects.MATH001, chapterId, kind: 'VIDEO', title: 'Clip', objective: 'x' });
+    const v = await t.upload(`/content/${m.body.id}/versions`, readFileSync(file), 'v.mp4');
+    ok(v, 201);
+    assert.equal((await t.post(`/content/${m.body.id}/submit`)).body.code, 'NEEDS_EXCEPTION');
+    ok(await t.post(`/content/${m.body.id}/submit`, { exceptionReason: 'Short demonstration' }));
+    const { Media } = await import('../dist/content.js');
+    await app.get(Media).transcodeNext();
+    const done = await db.materialVersion.findUniqueOrThrow({ where: { id: v.body.id } });
+    assert.equal(done.videoState, 'READY', done.videoError ?? '');
+    ok(await w.as.head.post(`/content/versions/${v.body.id}/review`, { decision: 'APPROVE' }));
+    const open = await pupil.me.get(`/library/${m.body.id}/open`);
+    ok(open);
+    const player = new Client(app);
+    const path = (open.body.url as string).replace('/api', '');
+    const master = await player.get(path);
+    ok(master);
+    assert.match(master.raw.toString(), /240p\.m3u8[\s\S]*360p\.m3u8/);
+    const segment = await player.get(path.replace('master.m3u8', '240p_0000.ts'));
+    ok(segment);
+    assert.ok(segment.raw.length > 1000);
+    ok(await player.get(path.replace(/\/(\d{10})\//, (_, e) => `/${Number(e) + 9999}/`)), 403);
+    ok(await player.get(path.replace('master.m3u8', '..%2f..%2fx')), 404);
+    ok(await pupil.me.get(`/library/${m.body.id}/file`), 403);
+  });
+
+  test('a suspended student loses access at once', async () => {
+    ok(await w.as.affairs.patch(`/students/${pupil.studentId}`, { status: 'SUSPENDED' }));
+    ok(await pupil.me.get('/library'), 403);
+    ok(await pupil.me.get('/my/assessments'), 403);
+  });
+});
+
+describe('dashboards, enquiries and messages', () => {
+  test('every role gets its dashboard', async () => {
+    for (const c of Object.values(w.as)) ok(await c.get('/dashboard'));
+    ok(await w.as.admin.get('/system/status'));
+    ok(await w.as.admin.get('/admin/audit'));
+    ok(await w.as.admin.get('/admin/settings'));
+  });
+
+  test('an enquiry is saved and forwarded once to the official address', async () => {
+    const { Notifier } = await import('../dist/notifications.js');
+    ok(await new Client(app).post('/public/contact', { name: 'Visitor', email: 'visitor@example.test', message: 'Hello' }), 202);
+    await app.get(Notifier).forwardEnquiries();
+    const list = await w.as.affairs.get('/public/enquiries');
+    ok(list);
+    assert.ok(list.body[0].forwardedAt);
+    ok(await w.as.pAffairs.get('/public/enquiries'), 403);
+  });
+
+  test('messages are delivered, and one-time links are not kept', async () => {
+    const { Notifier } = await import('../dist/notifications.js');
+    while (await app.get(Notifier).deliver());
+    assert.equal(await db.notificationDelivery.count({ where: { status: { not: 'SENT' } } }), 0);
+    assert.equal(await db.notification.count({ where: { body: { contains: 'token=' } } }), 0);
+  });
+});

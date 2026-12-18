@@ -1,0 +1,41 @@
+{
+  "name": "@learnhub/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.23.1",
+    "embedded-postgres": "^18.7.0-beta.19",
+    "prisma": "^7.10.1",
+    "typescript": "^7.1.2"
+  },
+  "dependencies": {
+    "@learnhub/rules": "*",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.10",
+    "@nestjs/common": "^12.7.3",
+    "@nestjs/core": "^12.7.3",
+    "@nestjs/platform-fastify": "^12.7.3",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "ffmpeg-static": "^5.3.0",
+    "nodemailer": "^10.6.7",
+    "otpauth": "^9.6.0",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "scripts": {
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "start": "node dist/app.js",
+    "migrate": "prisma migrate deploy",
+    "seed": "node dist/seed.js",
+    "test": "node --test --test-concurrency=1 test/"
+  }
+}
