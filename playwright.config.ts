@@ -3,6 +3,7 @@ import { defineConfig } from '@playwright/test';
 /** Runs against the website and API that are already started, with demonstration data. See docs/testing.md. */
 export default defineConfig({
   testDir: 'e2e',
+  testIgnore: 'mobile/**', // these need the app, see scripts/mobile-test.mjs
   outputDir: 'test-results/browser',
   timeout: 180_000,
   expect: { timeout: 10_000 },

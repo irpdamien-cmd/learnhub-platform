@@ -1,0 +1,38 @@
+name: Checks
+on:
+  push: { branches: [main, develop] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  platform:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the secret scan reads every version
+      - uses: actions/setup-node@v4
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: apps/mobile
+      - run: node scripts/setup-env.mjs
+      - run: node scripts/db.mjs start
+      - run: npm run build
+      - run: npm run typecheck -w apps/web
+      - run: npm test
+      - run: npm run test:security
+      - run: npm run test:backup
+      - run: npx playwright install --with-deps msedge
+      - run: npm run test:browser
+      - run: npm run test:mobile
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-results, path: test-results/*.json }
+
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target api -t learnhub-api .
+      - run: docker build --target web -t learnhub-web .

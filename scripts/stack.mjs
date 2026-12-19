@@ -21,7 +21,7 @@ async function ready(address, seconds = 60) {
   throw new Error(`${address} did not start`);
 }
 
-export async function startStack({ api = 4100, web = 3100, build = true } = {}) {
+export async function startStack({ api = 4100, web = 3100, build = true, processes = 1 } = {}) {
   process.loadEnvFile(join(root, '.env'));
   const maintenance = process.env.DATABASE_URL;
   const url = new URL(maintenance);
@@ -31,7 +31,7 @@ export async function startStack({ api = 4100, web = 3100, build = true } = {}) 
   const folder = `.data/${database}`;
   const password = `Demo-${randomBytes(9).toString('hex')}`;
   const env = {
-    ...process.env, APP_ENV: 'demo', DATABASE_URL: url.href, API_PORT: String(api), WEB_ORIGIN: `http://localhost:${web}`, API_ORIGIN: `http://127.0.0.1:${api}`,
+    ...process.env, APP_ENV: 'demo', DATABASE_URL: url.href, API_PORT: String(api), API_PROCESSES: String(processes), WEB_ORIGIN: `http://localhost:${web}`, API_ORIGIN: `http://127.0.0.1:${api}`,
     STORAGE_DRIVER: 'local', STORAGE_DIR: `${folder}/files`, MAIL_DRIVER: 'capture', MAIL_DIR: `${folder}/mail`, RUN_WORKER: 'true', NEXT_DIST_DIR: '.next-stack', NEXT_TELEMETRY_DISABLED: '1', NODE_ENV: 'production',
   };
   const apiDir = join(root, 'apps/api');
@@ -46,7 +46,7 @@ export async function startStack({ api = 4100, web = 3100, build = true } = {}) 
     return child;
   };
   const stop = async () => {
-    await Promise.all(children.map((c) => new Promise((done) => { if (c.exitCode !== null) return done(); c.once('exit', done); c.kill(); })));
+    await Promise.all(children.map((c) => new Promise((done) => { if (c.exitCode !== null || c.signalCode !== null) return done(); c.once('exit', done); c.kill(); })));
     await sql(maintenance, `DROP DATABASE IF EXISTS ${database} WITH (FORCE)`);
     rmSync(join(root, folder), { recursive: true, force: true });
   };

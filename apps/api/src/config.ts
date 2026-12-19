@@ -10,9 +10,14 @@ const schema = z.object({
   APP_ENV: z.enum(['development', 'demo', 'test', 'production']).default('production'),
   DATABASE_URL: z.string().min(1),
   APP_SECRET: z.string().regex(/^[0-9a-f]{64}$/, 'must be 32 bytes in hex'),
+  API_HOST: z.string().default('127.0.0.1'),
   API_PORT: z.coerce.number().default(4000),
+  /** One process uses one processor core. */
+  API_PROCESSES: z.coerce.number().int().min(1).max(64).default(1),
+  /** Which web servers in front may tell the API the visitor's address. */
+  TRUST_PROXY: z.string().default('loopback'),
   WEB_ORIGIN: z.url().default('http://localhost:3000'),
-  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_DRIVER: z.enum(['local']).default('local'),
   STORAGE_DIR: z.string().default('.data/files'),
   MAIL_DRIVER: z.enum(['capture', 'smtp']).default('capture'),
   MAIL_DIR: z.string().default('.data/mail'),

@@ -74,30 +74,35 @@ export class Assessments {
     const { count } = await tx.attempt.updateMany({ where: { id: attemptId, status: 'IN_PROGRESS' }, data: { status: 'PENDING_GRADING', submittedAt: new Date() } });
     if (count === 0) return;
     const attempt = await tx.attempt.findUniqueOrThrow({
-      where: { id: attemptId }, include: { answers: true, assessment: { include: { questions: { include: { question: { include: { key: true } } } } } } },
+      where: { id: attemptId }, include: { answers: true, student: true, assessment: { include: { questions: { include: { question: { include: { key: true } } } } } } },
     });
     const given = new Map(attempt.answers.map((a) => [a.questionId, a.value]));
-    for (const { question, marks: maxMarks } of attempt.assessment.questions) {
+    const rows = attempt.assessment.questions.map(({ question, marks: maxMarks }) => {
       const key = { type: question.type, ...(question.key?.key as object) } as AnswerKey;
-      const result = markAnswer({ key, answer: given.get(question.id), maxMarks, penalty: attempt.assessment.wrongPenalty });
-      await tx.answer.upsert({
-        where: { attemptId_questionId: { attemptId, questionId: question.id } },
-        create: { attemptId, questionId: question.id, ...result }, update: result,
-      });
-    }
+      const { marks, correct } = markAnswer({ key, answer: given.get(question.id), maxMarks, penalty: attempt.assessment.wrongPenalty });
+      return { questionId: question.id, marks, correct };
+    });
+    // One statement for the whole paper, because a full class sends its answers at the same moment.
+    await tx.$executeRaw`
+      INSERT INTO "Answer" ("attemptId", "questionId", marks, correct)
+      SELECT ${attemptId}::uuid, r."questionId", r.marks, r.correct FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS r("questionId" uuid, marks float8, correct boolean)
+      ON CONFLICT ("attemptId", "questionId") DO UPDATE SET marks = excluded.marks, correct = excluded.correct`;
     const limit = await this.settings.get('integrity.warning_limit');
     const signals = attempt.assessment.cameraRequired ? await tx.integrityEvent.count({ where: { attemptId, warned: true } }) : 0;
-    await this.total(tx, attemptId, signals > limit);
+    await this.saveTotal(tx, attempt, new Map(rows.map((r) => [r.questionId, r.marks])), signals > limit);
   }
 
   /** Recalculates the attempt. It stays pending while an answer still needs a teacher. */
   async total(tx: Tx, attemptId: string, needsReview = false): Promise<void> {
     const attempt = await tx.attempt.findUniqueOrThrow({ where: { id: attemptId }, include: { answers: true, student: true, assessment: { include: { questions: true } } } });
-    const marks = new Map(attempt.answers.map((a) => [a.questionId, a.marks]));
+    await this.saveTotal(tx, attempt, new Map(attempt.answers.map((a) => [a.questionId, a.marks])), needsReview);
+  }
+
+  private async saveTotal(tx: Tx, attempt: { id: string; student: { userId: string }; assessment: { title: string; passMark: number; release: string; released: boolean; closesAt: Date; questions: { questionId: string; marks: number }[] } }, marks: Map<string, number | null>, needsReview: boolean): Promise<void> {
     const total = totalAttempt(attempt.assessment.questions.map((q) => ({ marks: marks.get(q.questionId) ?? null, maxMarks: q.marks })), attempt.assessment.passMark);
-    await tx.attempt.update({ where: { id: attemptId }, data: { status: needsReview ? 'UNDER_REVIEW' : total.status, marks: total.marks, maxMarks: total.maxMarks, percentage: total.percentage, passed: total.passed } });
+    await tx.attempt.update({ where: { id: attempt.id }, data: { status: needsReview ? 'UNDER_REVIEW' : total.status, marks: total.marks, maxMarks: total.maxMarks, percentage: total.percentage, passed: total.passed } });
     if (!needsReview && total.status === 'GRADED' && this.resultVisible(attempt.assessment)) {
-      await this.notifier.send(tx, attempt.student.userId, 'assessment.result', { title: attempt.assessment.title }, `result:${attemptId}`);
+      await this.notifier.send(tx, attempt.student.userId, 'assessment.result', { title: attempt.assessment.title }, `result:${attempt.id}`);
     }
   }
 

@@ -1,0 +1,195 @@
+{
+ "area": "Security checks",
+ "ranAt": "2026-12-19T07:10:46.929Z",
+ "passed": 42,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "No known serious weakness in the packages of the website and API",
+   "ok": true
+  },
+  {
+   "name": "No known serious weakness in the packages of the mobile app",
+   "ok": true
+  },
+  {
+   "name": "No settings file with secrets is in version control",
+   "ok": true
+  },
+  {
+   "name": "No secret is found in any version of the code",
+   "ok": true
+  },
+  {
+   "name": "All 124 private routes refuse a visitor who is not signed in",
+   "ok": true
+  },
+  {
+   "name": "Only the intended routes are open to everyone",
+   "ok": true
+  },
+  {
+   "name": "The sign-in cookie cannot be read by scripts or sent from other sites",
+   "ok": true
+  },
+  {
+   "name": "main admin: all 31 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "head of school: all 74 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "accountant: all 91 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "student affairs: all 94 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "teacher: all 87 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "student: all 81 routes outside this role are refused",
+   "ok": true
+  },
+  {
+   "name": "A request forged by another website is refused",
+   "ok": true
+  },
+  {
+   "name": "Other websites cannot read answers",
+   "ok": true
+  },
+  {
+   "name": "The sign-in answer does not reveal which emails have an account",
+   "ok": true
+  },
+  {
+   "name": "Guessing a password locks the account for a while",
+   "ok": true
+  },
+  {
+   "name": "Password emails cannot be requested without limit",
+   "ok": true
+  },
+  {
+   "name": "An easy password is refused",
+   "ok": true
+  },
+  {
+   "name": "Staff who handle money or records need a second sign-in step",
+   "ok": true
+  },
+  {
+   "name": "Hostile text in 7 searches causes no failure",
+   "ok": true
+  },
+  {
+   "name": "Database code typed in a search is treated as text",
+   "ok": true
+  },
+  {
+   "name": "A broken request gets a plain answer without program details",
+   "ok": true
+  },
+  {
+   "name": "A very large request is refused",
+   "ok": true
+  },
+  {
+   "name": "Extra fields cannot change a role or a status",
+   "ok": true
+  },
+  {
+   "name": "A program renamed as a PDF is refused",
+   "ok": true
+  },
+  {
+   "name": "A web page renamed as a picture is refused",
+   "ok": true
+  },
+  {
+   "name": "A video link works for the student who opened it",
+   "ok": true
+  },
+  {
+   "name": "A video link with a later end date is refused",
+   "ok": true
+  },
+  {
+   "name": "A video link changed to another user is refused",
+   "ok": true
+  },
+  {
+   "name": "A video link changed to another file is refused",
+   "ok": true
+  },
+  {
+   "name": "A video cannot be downloaded as a file",
+   "ok": true
+  },
+  {
+   "name": "Pages only run scripts that LearnHub sent",
+   "ok": true
+  },
+  {
+   "name": "The script key changes with every page",
+   "ok": true
+  },
+  {
+   "name": "Pages cannot be placed inside another website",
+   "ok": true
+  },
+  {
+   "name": "Browsers are told to use a safe connection and not to guess file types",
+   "ok": true
+  },
+  {
+   "name": "The software in use is not announced",
+   "ok": true
+  },
+  {
+   "name": "Personal answers are never stored by browsers or networks in between",
+   "ok": true
+  },
+  {
+   "name": "No secret and no source map is in the files sent to browsers",
+   "ok": true
+  },
+  {
+   "name": "The demo role switcher does not exist on a production server",
+   "ok": true
+  },
+  {
+   "name": "On a production server the sign-in cookie only travels on a safe connection",
+   "ok": true
+  },
+  {
+   "name": "Demo accounts cannot be loaded on a production server",
+   "ok": true
+  }
+ ],
+ "figures": [
+  [
+   "Known package weaknesses, website and API",
+   "0 critical, 0 high, 0 moderate, 0 low"
+  ],
+  [
+   "Known package weaknesses, mobile app",
+   "0 critical, 0 high, 3 moderate, 0 low"
+  ],
+  [
+   "Routes checked without sign-in",
+   124
+  ],
+  [
+   "Role and route pairs refused",
+   458
+  ]
+ ],
+ "note": "Automatic checks on a local copy. Access between schools and between students is tested in the backend tests. An independent penetration test is still recommended before real student data is used."
+}

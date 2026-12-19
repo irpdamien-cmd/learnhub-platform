@@ -1,0 +1,61 @@
+# A complete LearnHub server. See docs/deployment.md.
+# Needs a file named .env.production next to this one; docs/deployment.md lists what goes in it.
+name: learnhub
+
+x-api: &api
+  build: { context: ., target: api }
+  image: learnhub-api
+  env_file: .env.production
+  environment: &api-env
+    DATABASE_URL: postgresql://learnhub:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/learnhub
+    API_HOST: 0.0.0.0
+    TRUST_PROXY: loopback, uniquelocal
+    STORAGE_DIR: /data/files
+    BACKUP_DIR: /data/backups
+  volumes: [files:/data/files]
+
+services:
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment: { POSTGRES_USER: learnhub, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: learnhub }
+    volumes: [database:/var/lib/postgresql]
+    healthcheck: { test: [CMD-SHELL, pg_isready -U learnhub], interval: 5s, retries: 20 }
+
+  # Updates the database, then loads the catalogue. Runs once at each start.
+  migrate:
+    <<: *api
+    command: sh -c "npx --no-install prisma migrate deploy && node dist/seed.js"
+    depends_on: { db: { condition: service_healthy } }
+
+  api:
+    <<: *api
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+  web:
+    build: { context: ., target: web }
+    image: learnhub-web
+    restart: unless-stopped
+    environment: { API_ORIGIN: "http://api:4000" }
+    depends_on: { api: { condition: service_healthy } }
+
+  # Gets and renews the https certificate by itself.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment: { DOMAIN: "${DOMAIN:?set DOMAIN}" }
+    ports: ["80:80", "443:443"]
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, certificates:/data]
+    depends_on: [web, api]
+
+  backup:
+    <<: *api
+    restart: unless-stopped
+    working_dir: /app
+    command: sh -c "while true; do node scripts/backup.mjs; sleep 86400; done"
+    volumes: [files:/data/files:ro, "${BACKUP_PATH:?set BACKUP_PATH}:/data/backups"]
+    healthcheck: { disable: true }
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
+volumes: { database: {}, files: {}, certificates: {} }

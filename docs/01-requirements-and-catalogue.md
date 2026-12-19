@@ -1,6 +1,20 @@
 # LearnHub: requirements analysis and academic catalogue
 
-Status: draft for approval, 18 December 2026.
+Status: 18 December 2026. The decisions below replace what the older sections propose.
+
+## Decisions by LearnHub, 18 December 2026
+
+| Topic | Decision | In the platform |
+|---|---|---|
+| Courses outside NESA's list | Offer them anyway | All courses are open. Where NESA does not list one, the applicant sees this and must accept it before applying |
+| Fees, students of other private candidate schools | 40,000 RWF per term and 10,000 RWF registration | Set for partner schools |
+| Fees, LearnHub's own students | 100,000 RWF per term | Set, with 10,000 RWF registration as an assumption |
+| Payment number | +250 791 391 088 belongs to Pierre Damien IRAGUHA. A company code will follow | Number and name can be changed in Settings |
+| Official email | info.learnhub@gmail.com, also for enquiries | Set, and contact messages are forwarded there |
+| Who signs reports | The head teacher of each school. Many schools will use the system | Schools are separate, and only their own head teacher can sign |
+
+Sections 3.2, 5 and 6 describe the documents as they were found.
+
 Sources: every document in the `LEARNHUB. DOCS` folder, the master development prompt, and the NESA *2025/2026 National Examinations Registration Guidelines* (NESA/DG/423/2026, 24 February 2026).
 
 ## 1. Institution

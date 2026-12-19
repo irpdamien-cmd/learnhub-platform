@@ -6,6 +6,7 @@ import { type ArgumentsHost, Catch, type ExceptionFilter, Global, HttpException,
 import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { FastifyReply } from 'fastify';
+import cluster from 'node:cluster';
 import { AdminController, CatalogueController, ClassesController, PublicController, StudentsController } from './admin.js';
 import { ApplicationsController, MyApplicationController } from './admissions.js';
 import { AssessmentController, Assessments, MyAssessmentController } from './assessment.js';
@@ -20,6 +21,7 @@ import { Notifier } from './notifications.js';
 import { ReportController, Reports } from './reports.js';
 import { ScheduleController } from './schedule.js';
 import { Settings } from './settings.js';
+import { startProcesses } from './shared.js';
 import { Storage } from './storage.js';
 import { Worker } from './worker.js';
 
@@ -83,7 +85,7 @@ const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assess
 export class AppModule {}
 
 export async function createApp(): Promise<NestFastifyApplication> {
-  const adapter = new FastifyAdapter({ trustProxy: 'loopback', bodyLimit: 1_048_576, requestIdHeader: false, genReqId: () => crypto.randomUUID() });
+  const adapter = new FastifyAdapter({ trustProxy: config.TRUST_PROXY, bodyLimit: 1_048_576, requestIdHeader: false, genReqId: () => crypto.randomUUID() });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, { logger: ['error', 'warn'], bufferLogs: false });
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new ErrorFilter());
@@ -98,7 +100,10 @@ export async function createApp(): Promise<NestFastifyApplication> {
 }
 
 if (config.APP_ENV !== 'test' && process.argv[1]?.endsWith('app.js')) {
-  const app = await createApp();
-  await app.listen(config.API_PORT, '127.0.0.1');
-  console.log(`LearnHub API (${config.APP_ENV}) on http://localhost:${config.API_PORT}/api`);
+  if (config.API_PROCESSES > 1 && cluster.isPrimary) startProcesses(config.API_PROCESSES);
+  else {
+    const app = await createApp();
+    await app.listen(config.API_PORT, config.API_HOST);
+    console.log(`LearnHub API (${config.APP_ENV}) on http://localhost:${config.API_PORT}/api`);
+  }
 }

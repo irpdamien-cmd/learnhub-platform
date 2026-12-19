@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/.next
+**/.next-*
+**/generated
+.git
+.tools
+.data
+.env
+.env.*
+apps/mobile
+e2e
+test-results
+docs

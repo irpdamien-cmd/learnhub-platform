@@ -28,7 +28,7 @@ export class PublicController {
 
   @Public() @Post('contact') @HttpCode(202)
   async contact(@Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`contact:${req.ip}`, 5, 3600);
+    await limit(this.db, `contact:${req.ip}`, 5, 3600);
     const data = parse(z.object({ name: text(120), email: z.email().max(200), phone: z.string().trim().max(20).optional(), message: text(4000) }), body);
     await this.db.enquiry.create({ data: { ...data, phone: data.phone || null } });
     return { message: 'Thank you. We have received your message and will reply by email.' };

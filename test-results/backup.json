@@ -1,0 +1,36 @@
+{
+ "area": "Backup and recovery",
+ "ranAt": "2026-12-19T07:05:02.484Z",
+ "passed": 7,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "A backup of the database and the files is made",
+   "ok": true
+  },
+  {
+   "name": "The backup is restored into an empty database",
+   "ok": true
+  },
+  {
+   "name": "Every record is the same in the restored copy",
+   "ok": true
+  },
+  {
+   "name": "Every file is the same in the restored copy",
+   "ok": true
+  },
+  {
+   "name": "Payment history still cannot be changed after a restore",
+   "ok": true
+  },
+  {
+   "name": "New payment records continue the numbering",
+   "ok": true
+  },
+  {
+   "name": "A restore over existing data is refused",
+   "ok": true
+  }
+ ]
+}

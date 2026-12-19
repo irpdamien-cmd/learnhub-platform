@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { Db } from './common.js';
+import { onShared, share } from './shared.js';
 
 const percent = z.number().min(0).max(100);
 
@@ -76,7 +77,9 @@ export const PUBLIC_SETTINGS: SettingKey[] = [
 export class Settings {
   private cache: { at: number; rows: Map<string, unknown> } | null = null;
 
-  constructor(private readonly db: Db) {}
+  constructor(private readonly db: Db) {
+    onShared('settings', () => { this.cache = null; });
+  }
 
   async get<K extends SettingKey>(key: K): Promise<SettingValue<K>> {
     if (!this.cache || Date.now() - this.cache.at > 10_000) {
@@ -94,5 +97,6 @@ export class Settings {
 
   forget(): void {
     this.cache = null;
+    share('settings');
   }
 }

@@ -1,0 +1,88 @@
+{
+ "area": "Rules for fees, admission, marking, retakes and timetables",
+ "ranAt": "2026-12-19T07:03:32.028Z",
+ "passed": 20,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "a new account owes 10% first",
+   "ok": true
+  },
+  {
+   "name": "payment is on time on the due date and overdue the day after",
+   "ok": true
+  },
+  {
+   "name": "the second instalment is cumulative",
+   "ok": true
+  },
+  {
+   "name": "full payment clears the account",
+   "ok": true
+  },
+  {
+   "name": "an account with no fees recorded is not cleared",
+   "ok": true
+  },
+  {
+   "name": "a reversal restores the balance and cannot be repeated or altered",
+   "ok": true
+  },
+  {
+   "name": "invalid amounts and plans are rejected",
+   "ok": true
+  },
+  {
+   "name": "O-Level holders need five years by default",
+   "ok": true
+  },
+  {
+   "name": "a previous A-Level candidate is judged on the A-Level year",
+   "ok": true
+  },
+  {
+   "name": "closed combinations and missing documents are reported",
+   "ok": true
+  },
+  {
+   "name": "a registration number needs approval and payment",
+   "ok": true
+  },
+  {
+   "name": "objective questions are marked",
+   "ok": true
+  },
+  {
+   "name": "ticking every box earns no partial credit",
+   "ok": true
+  },
+  {
+   "name": "a blank answer is not penalised, a wrong one is if authorised",
+   "ok": true
+  },
+  {
+   "name": "an essay keeps the attempt pending",
+   "ok": true
+  },
+  {
+   "name": "49.996% does not pass",
+   "ok": true
+  },
+  {
+   "name": "three further attempts are allowed, then remedial work",
+   "ok": true
+  },
+  {
+   "name": "double bookings are found",
+   "ok": true
+  },
+  {
+   "name": "back-to-back lessons and different classes do not conflict",
+   "ok": true
+  },
+  {
+   "name": "a lesson outside availability is flagged",
+   "ok": true
+  }
+ ]
+}

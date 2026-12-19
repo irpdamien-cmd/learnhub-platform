@@ -1,0 +1,149 @@
+{
+ "area": "Backend workflows and permissions",
+ "ranAt": "2026-12-19T07:03:32.725Z",
+ "passed": 35,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "every route refuses visitors unless it is public",
+   "ok": true
+  },
+  {
+   "name": "privileged staff need a sign-in code before anything else",
+   "ok": true
+  },
+  {
+   "name": "browser requests without the LearnHub header are refused",
+   "ok": true
+  },
+  {
+   "name": "the demo sign-in does not exist outside the demo",
+   "ok": true
+  },
+  {
+   "name": "an account locks after eight wrong passwords",
+   "ok": true
+  },
+  {
+   "name": "registration does not reveal that an email already exists",
+   "ok": true
+  },
+  {
+   "name": "a password reset link works once and ends other sessions",
+   "ok": true
+  },
+  {
+   "name": "each role is refused work that belongs to others",
+   "ok": true
+  },
+  {
+   "name": "settings cannot hand a reserved power to another role",
+   "ok": true
+  },
+  {
+   "name": "from application to registration number",
+   "ok": true
+  },
+  {
+   "name": "the same payment reference cannot be claimed twice",
+   "ok": true
+  },
+  {
+   "name": "two accountants verifying together count the payment once",
+   "ok": true
+  },
+  {
+   "name": "registration numbers are unique when many are issued together",
+   "ok": true
+  },
+  {
+   "name": "whoever records cash cannot verify it",
+   "ok": true
+  },
+  {
+   "name": "a correction needs the Main Administrator, and history stays",
+   "ok": true
+  },
+  {
+   "name": "a registration number changes only through the recorded correction",
+   "ok": true
+  },
+  {
+   "name": "a partner school student is billed 50 000 and stays private to that school",
+   "ok": true
+  },
+  {
+   "name": "a course outside the NESA list is open, but the notice must be accepted",
+   "ok": true
+  },
+  {
+   "name": "files are checked by content, not by name",
+   "ok": true
+  },
+  {
+   "name": "a student cannot open another student's receipt or documents",
+   "ok": true
+  },
+  {
+   "name": "finance totals match the ledger, and the export blocks formulas",
+   "ok": true
+  },
+  {
+   "name": "material is invisible until approved, and the old version stays until a new one is approved",
+   "ok": true
+  },
+  {
+   "name": "a student of another combination does not see the material",
+   "ok": true
+  },
+  {
+   "name": "exam: answers stay hidden, marking is exact, three more attempts, then remedial",
+   "ok": true
+  },
+  {
+   "name": "the time limit is kept by the server",
+   "ok": true
+  },
+  {
+   "name": "camera signals alone never change a mark",
+   "ok": true
+  },
+  {
+   "name": "timetable refuses clashes, and the database does too",
+   "ok": true
+  },
+  {
+   "name": "a lesson reminder goes out once, and again only if the lesson moves",
+   "ok": true
+  },
+  {
+   "name": "attendance, reports and the head teacher signature",
+   "ok": true
+  },
+  {
+   "name": "online class: the teacher opens it, only the class may join",
+   "ok": true
+  },
+  {
+   "name": "a video is converted, streamed through a signed link, and cannot be downloaded",
+   "ok": true
+  },
+  {
+   "name": "a suspended student loses access at once",
+   "ok": true
+  },
+  {
+   "name": "every role gets its dashboard",
+   "ok": true
+  },
+  {
+   "name": "an enquiry is saved and forwarded once to the official address",
+   "ok": true
+  },
+  {
+   "name": "messages are delivered, and one-time links are not kept",
+   "ok": true
+  }
+ ],
+ "note": "Run on a real PostgreSQL database that is created for the test and removed afterwards."
+}

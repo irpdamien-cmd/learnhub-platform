@@ -11,7 +11,7 @@ import type { Permission } from './permissions.js';
 @Injectable()
 export class Db extends PrismaClient implements OnModuleDestroy {
   constructor() {
-    super({ adapter: new PrismaPg({ connectionString: config.DATABASE_URL, max: 20 }) });
+    super({ adapter: new PrismaPg({ connectionString: config.DATABASE_URL, max: config.API_PROCESSES > 1 ? 10 : 20 }) });
   }
   async onModuleDestroy(): Promise<void> {
     await this.$disconnect();
@@ -57,8 +57,9 @@ export const text = (max = 200) => z.string().trim().min(1, 'Required').max(max)
 // ── Dates. Rwanda is UTC+2 all year, with no daylight saving. ──
 
 const KIGALI_OFFSET = '+02:00';
+const kigaliDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali' });
 export function kigaliToday(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kigali' }).format(now);
+  return kigaliDate.format(now);
 }
 export function kigaliTime(date: string, minutes: number): Date {
   const hh = String(Math.floor(minutes / 60)).padStart(2, '0');

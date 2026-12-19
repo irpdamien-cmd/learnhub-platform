@@ -6,6 +6,7 @@ import { Media } from './content.js';
 import { Finance, francs } from './finance.js';
 import { Notifier } from './notifications.js';
 import { Settings } from './settings.js';
+import { onShared, share } from './shared.js';
 
 /**
  * Background work. All state is in PostgreSQL, so a restart loses nothing, and
@@ -17,7 +18,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly timers: NodeJS.Timeout[] = [];
   private readonly running = new Map<string, Promise<void>>();
   /** Last result of each job, shown on the system status page. */
-  readonly status: Record<string, { at: Date; ok: boolean; error?: string }> = {};
+  status: Record<string, { at: Date; ok: boolean; error?: string }> = {};
 
   constructor(
     private readonly db: Db, private readonly notifier: Notifier, private readonly media: Media,
@@ -25,6 +26,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
+    onShared<Worker['status']>('jobs', (status) => { this.status = status; });
     if (config.RUN_WORKER !== 'true' || config.APP_ENV === 'test') return;
     // A conversion cut off by a restart starts again.
     await this.db.materialVersion.updateMany({ where: { videoState: 'PROCESSING' }, data: { videoState: 'QUEUED' } });
@@ -34,6 +36,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
     this.every('expired-attempts', 20, async () => { await this.assessments.closeExpired(); });
     this.every('lesson-reminders', 60, () => this.lessonReminders());
     this.every('assessment-reminders', 300, () => this.assessmentReminders());
+    this.every('cleaning', 3600, () => this.clean());
     this.every('payment-reminders', 3600, () => this.paymentReminders());
   }
 
@@ -52,11 +55,19 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
           this.status[name] = { at: new Date(), ok: false, error: message.slice(0, 300) };
           this.log.error(`${name}: ${message}`);
         })
-        .finally(() => this.running.delete(name));
+        .finally(() => { this.running.delete(name); share('jobs', this.status); });
       this.running.set(name, work);
     };
     run();
     this.timers.push(setInterval(run, seconds * 1000));
+  }
+
+  /** Removes sign-in records that are no longer of use. */
+  private async clean(): Promise<void> {
+    const old = new Date(Date.now() - 30 * 86_400_000);
+    await this.db.rateLimit.deleteMany({ where: { resetAt: { lt: new Date() } } });
+    await this.db.session.deleteMany({ where: { OR: [{ expiresAt: { lt: old } }, { revokedAt: { lt: old } }] } });
+    await this.db.authToken.deleteMany({ where: { expiresAt: { lt: old } } });
   }
 
   async lessonReminders(now = new Date()): Promise<void> {

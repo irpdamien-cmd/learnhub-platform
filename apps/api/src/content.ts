@@ -257,7 +257,7 @@ export class LibraryController {
       where: await libraryFilter(this.db, studentId), orderBy: [{ subject: { name: 'asc' } }, { chapter: { number: 'asc' } }, { createdAt: 'asc' }],
       select: {
         id: true, kind: true, title: true, objective: true, description: true, downloadable: true, subject: { select: { id: true, code: true, name: true } },
-        chapter: { select: { id: true, number: true, title: true } }, published: { select: { durationSeconds: true, mime: true, reviewedAt: true } },
+        chapter: { select: { id: true, number: true, title: true } }, published: { select: { id: true, durationSeconds: true, mime: true, reviewedAt: true } },
         progress: { where: { studentId }, select: { seconds: true, completedAt: true } },
       },
     });

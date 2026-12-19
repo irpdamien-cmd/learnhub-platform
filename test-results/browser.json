@@ -1,0 +1,333 @@
+{
+ "area": "Browser workflows, pages and accessibility",
+ "ranAt": "2026-12-19T07:12:42.898Z",
+ "passed": 81,
+ "failed": 0,
+ "cases": [
+  {
+   "name": "website / light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website / light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /courses light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /courses light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /how-to-enrol light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /how-to-enrol light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /learning light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /learning light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /about light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /about light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /contact light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /contact light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /privacy light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /privacy light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /login light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /login light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /register light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /register light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /forgot light (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /forgot light (phone)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "TEACHER pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "TEACHER pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "HEAD_OF_SCHOOL pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "HEAD_OF_SCHOOL pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "ACCOUNTANT pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "ACCOUNTANT pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT_AFFAIRS pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT_AFFAIRS pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "MAIN_ADMIN pages light (computer)",
+   "ok": true
+  },
+  {
+   "name": "MAIN_ADMIN pages light (phone)",
+   "ok": true
+  },
+  {
+   "name": "website / dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website / dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /courses dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /courses dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /how-to-enrol dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /how-to-enrol dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /learning dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /learning dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /about dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /about dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /contact dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /contact dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /privacy dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /privacy dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /login dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /login dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /register dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /register dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "website /forgot dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "website /forgot dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "TEACHER pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "TEACHER pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "HEAD_OF_SCHOOL pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "HEAD_OF_SCHOOL pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "ACCOUNTANT pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "ACCOUNTANT pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT_AFFAIRS pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "STUDENT_AFFAIRS pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "MAIN_ADMIN pages dark (computer)",
+   "ok": true
+  },
+  {
+   "name": "MAIN_ADMIN pages dark (phone)",
+   "ok": true
+  },
+  {
+   "name": "a visitor registers, confirms the email and sends an application (computer)",
+   "ok": true
+  },
+  {
+   "name": "Student Affairs checks the documents and approves (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student sends a payment, and the accountant confirms it (computer)",
+   "ok": true
+  },
+  {
+   "name": "Student Affairs places the student in a class (computer)",
+   "ok": true
+  },
+  {
+   "name": "a lesson reaches students only after the head teacher approves it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the sample video plays as a stream (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student fails a test, sees what to study, then passes (computer)",
+   "ok": true
+  },
+  {
+   "name": "a teacher marks a written answer (computer)",
+   "ok": true
+  },
+  {
+   "name": "a teacher builds a camera exam, and a warning never decides the result (computer)",
+   "ok": true
+  },
+  {
+   "name": "the timetable refuses a clash and tells students about a change (computer)",
+   "ok": true
+  },
+  {
+   "name": "a live class: the teacher opens it, the student joins, attendance is recorded (computer)",
+   "ok": true
+  },
+  {
+   "name": "the head teacher signs a report and the student downloads it (computer)",
+   "ok": true
+  },
+  {
+   "name": "a discount needs the Main Administrator, and leaves a trace (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator changes a setting and invites a teacher (computer)",
+   "ok": true
+  },
+  {
+   "name": "a staff member must add a second sign-in step (computer)",
+   "ok": true
+  },
+  {
+   "name": "a student cannot open staff pages, and signing out closes the portal (computer)",
+   "ok": true
+  },
+  {
+   "name": "a visitor sends an enquiry and the office sees it (computer)",
+   "ok": true
+  }
+ ],
+ "note": "Run in Microsoft Edge at computer and phone size. Accessibility rules: WCAG 2.2 A and AA, automatic checks only."
+}

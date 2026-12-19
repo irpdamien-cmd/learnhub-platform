@@ -36,15 +36,11 @@ export interface SavedFile {
 
 /**
  * Private file storage. Nothing here is reachable by URL: every read goes through a
- * route that checks permission first. The S3 driver is added with the production host.
+ * route that checks permission first. STORAGE_DIR must be a lasting, backed-up disk in production.
  */
 @Injectable()
 export class Storage {
   private readonly base = isAbsolute(config.STORAGE_DIR) ? config.STORAGE_DIR : resolve(ROOT, config.STORAGE_DIR);
-
-  constructor() {
-    if (config.STORAGE_DRIVER !== 'local') throw new Error('Only the local storage driver is available in this build');
-  }
 
   path(key: string): string {
     const full = resolve(this.base, key);

@@ -19,5 +19,22 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.1"
+  },
+  "overrides": {
+    "effect": "^3.22.6"
+  },
+  "scripts": {
+    "setup": "node scripts/setup-env.mjs",
+    "db": "node scripts/db.mjs",
+    "build": "npm run build -w packages/rules --if-present && npm run build -w apps/api && npm run build -w apps/web",
+    "migrate": "npm run migrate -w apps/api",
+    "seed": "npm run seed -w apps/api --",
+    "test": "node scripts/test.mjs",
+    "test:browser": "node scripts/e2e.mjs",
+    "test:mobile": "node scripts/mobile-test.mjs",
+    "test:security": "node scripts/security-test.mjs",
+    "test:load": "node scripts/load-test.mjs",
+    "test:backup": "node scripts/backup-test.mjs",
+    "docs:api": "node scripts/api-docs.mjs"
   }
 }

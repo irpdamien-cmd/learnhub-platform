@@ -41,22 +41,14 @@ export const passwordRule = z
   .refine((p) => /\p{L}/u.test(p) && /[^\p{L}]/u.test(p), 'Use letters and at least one number or symbol')
   .refine((p) => !COMMON.some((c) => p.toLowerCase().startsWith(c)), 'This password is too easy to guess');
 
-// ── Rate limiting, per process. Use a shared store if more than one API process runs. ──
+// ── Rate limiting. The counts are in the database, so every API process sees the same number. ──
 
-const hits = new Map<string, { count: number; resetAt: number }>();
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, h] of hits) if (h.resetAt < now) hits.delete(key);
-}, 60_000).unref();
-
-export function limit(key: string, max: number, seconds: number): void {
-  const now = Date.now();
-  const hit = hits.get(key);
-  if (!hit || hit.resetAt < now) {
-    hits.set(key, { count: 1, resetAt: now + seconds * 1000 });
-  } else if (++hit.count > max) {
-    throw new HttpException('Too many attempts. Please wait a few minutes and try again.', 429);
-  }
+export async function limit(db: Db, key: string, max: number, seconds: number): Promise<void> {
+  const [row] = await db.$queryRaw<[{ count: number }]>`
+    INSERT INTO "RateLimit" AS r (key, count, "resetAt") VALUES (${key}, 1, now() + make_interval(secs => ${seconds}::int))
+    ON CONFLICT (key) DO UPDATE SET count = CASE WHEN r."resetAt" < now() THEN 1 ELSE r.count + 1 END, "resetAt" = CASE WHEN r."resetAt" < now() THEN excluded."resetAt" ELSE r."resetAt" END
+    RETURNING count`;
+  if (row.count > max) throw new HttpException('Too many attempts. Please wait a few minutes and try again.', 429);
 }
 
 // ── Guard: every route needs a signed-in user unless marked @Public() ──
@@ -191,7 +183,7 @@ export class AuthController {
 
   @Public() @Post('register') @HttpCode(202)
   async register(@Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`register:${req.ip}`, 20, 3600);
+    await limit(this.db, `register:${req.ip}`, 20, 3600);
     const input = parse(z.object({ email, fullName: text(120), phone: text(20).optional(), password: passwordRule }), body);
     const passwordHash = await hashPassword(input.password);
     await this.db.$transaction(async (tx) => {
@@ -213,7 +205,7 @@ export class AuthController {
 
   @Public() @Post('verify') @HttpCode(200)
   async verify(@Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`verify:${req.ip}`, 30, 3600);
+    await limit(this.db, `verify:${req.ip}`, 30, 3600);
     const { token } = parse(z.object({ token: text(100) }), body);
     await this.db.$transaction(async (tx) => {
       const userId = await this.auth.redeemToken(tx, token, 'VERIFY_EMAIL');
@@ -225,9 +217,9 @@ export class AuthController {
   @Public() @Post('login') @HttpCode(200)
   async login(@Body() body: unknown, @Req() req: FastifyRequest, @Res({ passthrough: true }) res: FastifyReply) {
     const input = parse(z.object({ email, password: z.string().min(1, 'Required').max(128), client: z.enum(['web', 'mobile']).default('web') }), body);
-    // Many students can share one school connection, so the per-address limit is generous
+    // Many students can share one school or mobile network address, so the per-address limit is generous
     // and the per-account lock does the fine work.
-    limit(`login:${req.ip}`, config.APP_ENV === 'test' ? 5000 : 300, 900);
+    await limit(this.db, `login:${req.ip}`, config.APP_ENV === 'test' ? 5000 : 1000, 900);
     const user = await this.db.user.findUnique({ where: { email: input.email } });
     const ok = await verifyPassword(input.password, user?.passwordHash ?? (await decoy));
     const refuse = () => new UnauthorizedException('Email or password is incorrect');
@@ -305,7 +297,7 @@ export class AuthController {
 
   @BeforeMfa() @Post('mfa/verify') @HttpCode(200)
   async mfaVerify(@Me() me: CurrentUser, @Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`mfa:${me.id}`, 10, 900);
+    await limit(this.db, `mfa:${me.id}`, 10, 900);
     const input = parse(z.object({ code }), body);
     const user = await this.db.user.findUniqueOrThrow({ where: { id: me.id } });
     if (!user.mfaSecret) throw new ConflictException('Set up your authenticator app first');
@@ -330,7 +322,7 @@ export class AuthController {
 
   @Public() @Post('forgot') @HttpCode(202)
   async forgot(@Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`forgot:${req.ip}`, 10, 3600);
+    await limit(this.db, `forgot:${req.ip}`, 10, 3600);
     const input = parse(z.object({ email }), body);
     const user = await this.db.user.findUnique({ where: { email: input.email } });
     if (user?.status === 'ACTIVE') {
@@ -344,7 +336,7 @@ export class AuthController {
 
   @Public() @Post('reset') @HttpCode(200)
   async reset(@Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`reset:${req.ip}`, 20, 3600);
+    await limit(this.db, `reset:${req.ip}`, 20, 3600);
     const input = parse(z.object({ token: text(100), password: passwordRule }), body);
     const passwordHash = await hashPassword(input.password);
     await this.db.$transaction(async (tx) => {
@@ -358,7 +350,7 @@ export class AuthController {
 
   @Post('password') @HttpCode(200)
   async changePassword(@Me() me: CurrentUser, @Body() body: unknown, @Req() req: FastifyRequest) {
-    limit(`password:${me.id}`, 10, 900);
+    await limit(this.db, `password:${me.id}`, 10, 900);
     const input = parse(z.object({ current: z.string().max(128), password: passwordRule }), body);
     const user = await this.db.user.findUniqueOrThrow({ where: { id: me.id } });
     if (!(await verifyPassword(input.current, user.passwordHash))) throw new ForbiddenException('Your current password is not correct');
