@@ -1,8 +1,8 @@
 {
  "area": "Load test with 300 students at the same time",
- "ranAt": "2026-12-19T10:50:27.696Z",
- "passed": 14,
- "failed": 9,
+ "ranAt": "2026-12-19T11:14:56.344Z",
+ "passed": 23,
+ "failed": 0,
  "cases": [
   {
    "name": "300 students signed in and stayed active together",
@@ -17,84 +17,84 @@
    "ok": true
   },
   {
-   "name": "Open the sign-in page: 95 of 100 within 1 s (measured 1387 ms, middle 216 ms, 300 requests)",
-   "ok": false
-  },
-  {
-   "name": "Sign in: 95 of 100 within 3 s (measured 1297 ms, middle 543 ms, 300 requests)",
+   "name": "Open the sign-in page: 95 of 100 within 1 s (measured 514 ms, middle 49 ms, 300 requests)",
    "ok": true
   },
   {
-   "name": "Load the account: 95 of 100 within 1 s (measured 1517 ms, middle 360 ms, 300 requests)",
-   "ok": false
-  },
-  {
-   "name": "Home page data: 95 of 100 within 1 s (measured 1710 ms, middle 106 ms, 4027 requests)",
-   "ok": false
-  },
-  {
-   "name": "Library: 95 of 100 within 1 s (measured 1119 ms, middle 51 ms, 4027 requests)",
-   "ok": false
-  },
-  {
-   "name": "Picture of a video: 95 of 100 within 1 s (measured 533 ms, middle 122 ms, 1200 requests)",
+   "name": "Sign in: 95 of 100 within 3 s (measured 641 ms, middle 236 ms, 300 requests)",
    "ok": true
   },
   {
-   "name": "Open a lesson: 95 of 100 within 1 s (measured 971 ms, middle 43 ms, 4027 requests)",
+   "name": "Load the account: 95 of 100 within 1 s (measured 509 ms, middle 63 ms, 300 requests)",
    "ok": true
   },
   {
-   "name": "Read notes: 95 of 100 within 1 s (measured 962 ms, middle 53 ms, 1725 requests)",
+   "name": "Home page data: 95 of 100 within 1 s (measured 491 ms, middle 53 ms, 4587 requests)",
    "ok": true
   },
   {
-   "name": "Save progress: 95 of 100 within 1 s (measured 1347 ms, middle 110 ms, 4027 requests)",
-   "ok": false
-  },
-  {
-   "name": "Video playlist: 95 of 100 within 1 s (measured 128 ms, middle 13 ms, 4604 requests)",
+   "name": "Library: 95 of 100 within 1 s (measured 239 ms, middle 28 ms, 4587 requests)",
    "ok": true
   },
   {
-   "name": "Video piece (6 seconds): 95 of 100 within 1 s (measured 349 ms, middle 26 ms, 4604 requests)",
+   "name": "Picture of a video: 95 of 100 within 1 s (measured 127 ms, middle 15 ms, 1200 requests)",
    "ok": true
   },
   {
-   "name": "Timetable: 95 of 100 within 1 s (measured 1057 ms, middle 40 ms, 4027 requests)",
-   "ok": false
-  },
-  {
-   "name": "Messages: 95 of 100 within 1 s (measured 648 ms, middle 23 ms, 4027 requests)",
+   "name": "Open a lesson: 95 of 100 within 1 s (measured 213 ms, middle 23 ms, 4587 requests)",
    "ok": true
   },
   {
-   "name": "Fees: 95 of 100 within 1 s (measured 1236 ms, middle 43 ms, 4027 requests)",
-   "ok": false
-  },
-  {
-   "name": "List of tests: 95 of 100 within 1 s (measured 95 ms, middle 30 ms, 300 requests)",
+   "name": "Video playlist: 95 of 100 within 1 s (measured 45 ms, middle 7 ms, 5200 requests)",
    "ok": true
   },
   {
-   "name": "Start a test: 95 of 100 within 1 s (measured 131 ms, middle 45 ms, 300 requests)",
+   "name": "Read notes: 95 of 100 within 1 s (measured 265 ms, middle 28 ms, 1987 requests)",
    "ok": true
   },
   {
-   "name": "Load the questions: 95 of 100 within 1 s (measured 121 ms, middle 34 ms, 300 requests)",
+   "name": "Video piece (6 seconds): 95 of 100 within 1 s (measured 120 ms, middle 13 ms, 5200 requests)",
    "ok": true
   },
   {
-   "name": "Save an answer: 95 of 100 within 1 s (measured 697 ms, middle 85 ms, 1200 requests)",
+   "name": "Save progress: 95 of 100 within 1 s (measured 277 ms, middle 38 ms, 4587 requests)",
    "ok": true
   },
   {
-   "name": "Send a test: 95 of 100 within 1 s (measured 3034 ms, middle 546 ms, 300 requests)",
-   "ok": false
+   "name": "Timetable: 95 of 100 within 1 s (measured 206 ms, middle 26 ms, 4587 requests)",
+   "ok": true
   },
   {
-   "name": "See the result: 95 of 100 within 1 s (measured 1457 ms, middle 245 ms, 300 requests)",
-   "ok": false
+   "name": "Messages: 95 of 100 within 1 s (measured 138 ms, middle 15 ms, 4587 requests)",
+   "ok": true
+  },
+  {
+   "name": "Fees: 95 of 100 within 1 s (measured 228 ms, middle 29 ms, 4587 requests)",
+   "ok": true
+  },
+  {
+   "name": "List of tests: 95 of 100 within 1 s (measured 79 ms, middle 19 ms, 300 requests)",
+   "ok": true
+  },
+  {
+   "name": "Start a test: 95 of 100 within 1 s (measured 296 ms, middle 64 ms, 300 requests)",
+   "ok": true
+  },
+  {
+   "name": "Load the questions: 95 of 100 within 1 s (measured 173 ms, middle 25 ms, 300 requests)",
+   "ok": true
+  },
+  {
+   "name": "Save an answer: 95 of 100 within 1 s (measured 378 ms, middle 136 ms, 1200 requests)",
+   "ok": true
+  },
+  {
+   "name": "Send a test: 95 of 100 within 1 s (measured 982 ms, middle 577 ms, 300 requests)",
+   "ok": true
+  },
+  {
+   "name": "See the result: 95 of 100 within 1 s (measured 532 ms, middle 261 ms, 300 requests)",
+   "ok": true
   }
  ],
  "figures": [
@@ -108,11 +108,11 @@
   ],
   [
    "Requests",
-   43922
+   49296
   ],
   [
    "Requests per second",
-   "226.5"
+   "253.9"
   ],
   [
    "Errors",
@@ -120,27 +120,27 @@
   ],
   [
    "Middle response time",
-   "47 ms"
+   "26 ms"
   ],
   [
    "95 of 100 requests within",
-   "995 ms"
+   "269 ms"
   ],
   [
    "99 of 100 requests within",
-   "1790 ms"
+   "520 ms"
   ],
   [
    "Slowest request",
-   "3840 ms"
+   "1503 ms"
   ],
   [
    "Processor time used by the API",
-   "488 seconds"
+   "498 seconds"
   ],
   [
    "Most memory used by the API",
-   "930 MB"
+   "1291 MB"
   ],
   [
    "API processes",
