@@ -2,7 +2,10 @@
 import Link from 'next/link';
 import { api, fmtDate, fmtDateTime, money, useGet, word } from '@/lib/api';
 import { Act, Bars, Facts, Form, Load, Page, Panel, Table, Tag } from '../ui';
+import { Blocks } from '../blocks';
+import { PhotoPanel } from './records';
 import { useMe } from './shell';
+import { VideoCard } from './student';
 
 /** Work that is waiting, with a link to the page where it is done. */
 function Waiting({ items }: { items: [count: number | null | undefined, text: string, href: string][] }) {
@@ -23,6 +26,21 @@ export function Home() {
   );
 }
 
+/** The next video to watch comes first: one that was started, or else the first that is not finished. */
+function NextVideos() {
+  const q = useGet<any[]>('/library');
+  return (
+    <Panel title="Your video lessons" actions={<Link href="/portal/library">All lessons</Link>}>
+      <Load q={q}>{(rows) => {
+        const videos = rows.filter((r) => r.kind === 'VIDEO');
+        const left = videos.filter((v) => !v.progress?.completedAt).toSorted((a, b) => (b.progress?.seconds ? 1 : 0) - (a.progress?.seconds ? 1 : 0));
+        const shown = [...left, ...videos.filter((v) => v.progress?.completedAt)].slice(0, 6);
+        return shown.length ? <div className="videos">{shown.map((v) => <VideoCard key={v.id} m={v} where />)}</div> : <p className="empty">Your teachers have not published a video yet. We will tell you when one arrives.</p>;
+      }}</Load>
+    </Panel>
+  );
+}
+
 function StudentHome({ d }: { d: any }) {
   const { me } = useMe();
   if (!d.student) {
@@ -35,8 +53,10 @@ function StudentHome({ d }: { d: any }) {
   const total = attended.reduce((n, [, c]) => n + c, 0);
   return (
     <>
-      <Panel><Facts items={[['Registration number', d.student.registrationNumber], ['Course', d.student.combination], ['Class', d.student.class ?? 'Your school will place you in a class soon'], ['Attendance', total ? `${Math.round(((total - (d.attendance.ABSENT ?? 0)) / total) * 100)}% of ${total} classes` : 'No class recorded yet']]} /></Panel>
+      <section className="welcome"><div className="grow"><h2>{d.student.combination}</h2><Facts items={[['Student ID', d.student.registrationNumber], ['Class', d.student.class ?? 'Your school will place you in a class soon'], ['Attendance', total ? `${Math.round(((total - (d.attendance.ABSENT ?? 0)) / total) * 100)}% of ${total} classes` : 'No class recorded yet']]} /></div><Blocks code={d.student.code} size="3.6rem" /></section>
+      {!me.hasPhoto && <div className="note wait"><p>Add your photo, so your registration form is complete.</p><Link className="btn" href="/portal/account">Add my photo</Link></div>}
       {d.account.overdueAmount > 0 && <div className="note bad"><p>{money(d.account.overdueAmount)} is overdue.</p><Link className="btn" href="/portal/fees">Pay my fees</Link></div>}
+      <NextVideos />
       <div className="cols">
         <Panel title="Next classes" actions={<Link href="/portal/timetable">Timetable</Link>}><Lessons items={d.lessons} /></Panel>
         <Panel title="Tests to do" actions={<Link href="/portal/tests">All tests</Link>}>{d.assessments.length ? <ul className="list">{d.assessments.map((a: any) => <li key={a.id}><span><strong>{a.title}</strong>, {a.subject.name}</span><span>Closes {fmtDateTime(a.closesAt)}</span></li>)}</ul> : <p className="empty">No test is waiting for you.</p>}</Panel>
@@ -53,6 +73,7 @@ function TeacherHome({ d }: { d: any }) {
     <>
       <div className="cols">
         <Waiting items={[[d.toGrade.reduce((n: number, g: any) => n + g.count, 0), 'Written answers to mark', 'assessments'], [d.unmarked.length, 'Classes without attendance', 'timetable'], [d.rejected.length, 'Materials to correct', 'materials']]} />
+        <Panel title="Videos and materials" actions={<Link className="btn hot" href="/portal/materials">Open my chapters</Link>}><p>Add the video of each chapter first, then its notes and exercises. Students see them in the same order.</p></Panel>
         <Panel title="Next classes" actions={<Link href="/portal/timetable">Timetable</Link>}><Lessons items={d.lessons} /></Panel>
       </div>
       {d.rejected.length > 0 && <Panel title="Materials to correct"><ul className="list">{d.rejected.map((m: any) => <li key={m.id}><strong>{m.title}</strong><span>{m.reason}</span></li>)}</ul></Panel>}
@@ -93,6 +114,7 @@ export function Account() {
   return (
     <Page title="My account">
       <Panel title="Your details"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone], ['Role', word(me.role)], ['School', me.school?.name ?? (me.role === 'STUDENT' ? 'See your application' : 'All schools')], ['Sign-in code', me.mfaEnabled ? 'On' : 'Off']]} /></Panel>
+      <PhotoPanel />
       <Panel title="Change password"><Form button="Change password" done="Password changed" run={(v) => api('POST', '/auth/password', v)} fields={[{ name: 'current', label: 'Current password', type: 'password', auto: 'current-password' }, { name: 'password', label: 'New password', type: 'password', auto: 'new-password', hint: 'At least 10 characters, with a number or symbol.' }]} /></Panel>
       <Panel title="Where you are signed in"><Load q={s}>{(rows) => <Table caption="Sessions" head={['Device', 'Address', 'Last used', '']} empty="" rows={rows.map((x) => [x.userAgent?.slice(0, 70) ?? 'Unknown device', x.ip, fmtDateTime(x.lastSeenAt), <Act key="o" label="Sign out here" run={async () => { await api('DELETE', `/auth/sessions/${x.id}`); await s.reload(); }} />])} />}</Load></Panel>
     </Page>

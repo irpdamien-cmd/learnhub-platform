@@ -14,7 +14,8 @@ import { Settings } from './settings.js';
 import { disposition, Storage } from './storage.js';
 
 export const francs = (n: number): string => n.toLocaleString('en-US').replace(/,/g, ' ');
-const CHANNELS = ['MOMO', 'BANK', 'CASH'] as const;
+const CHANNELS = ['EKASH', 'MOMO', 'BANK', 'CASH'] as const;
+export const CHANNEL_NAMES: Record<string, string> = { EKASH: 'eKash', MOMO: 'Mobile Money', BANK: 'Bank', CASH: 'Cash' };
 const amount = z.number().int('Use whole francs').min(1).max(10_000_000);
 
 const toRule = (e: { id: string; kind: 'CHARGE' | 'PAYMENT' | 'REVERSAL' | 'REFUND' | 'DISCOUNT'; amount: number; reversesId: string | null }) => ({
@@ -175,9 +176,11 @@ export class FinanceController {
   async mine(@Me() me: CurrentUser) {
     if (!me.studentId) throw new NotFoundException('Your fees appear here once your application is approved');
     const student = await this.student(me, me.studentId);
+    const application = student.registrationNumber ? null : await this.db.application.findUnique({ where: { userId: me.id }, select: { reference: true } });
     return {
       student: { registrationNumber: student.registrationNumber, status: student.status },
-      payTo: await this.settings.get('payment.momo'),
+      // The student ID exists only after the first payment, so that one carries the application number.
+      payTo: { ...(await this.settings.get('payment.ekash')), reference: student.registrationNumber ?? application?.reference ?? '', firstPayment: !student.registrationNumber },
       ...(await this.account(me.studentId)),
     };
   }
@@ -241,7 +244,7 @@ export class FinanceController {
       const { count } = await tx.paymentClaim.updateMany({ where: { id: claim.id, status: 'PENDING' }, data: { status: 'VERIFIED', reviewedById: me.id, reviewedAt: new Date() } });
       if (count === 0) throw new ConflictException('This payment was already reviewed');
       const entry = await tx.ledgerEntry.create({
-        data: { studentId: claim.studentId, kind: 'PAYMENT', amount: claim.amount, channel: claim.channel, reference: claim.reference, claimId: claim.id, createdById: me.id, description: `Payment by ${claim.channel}` },
+        data: { studentId: claim.studentId, kind: 'PAYMENT', amount: claim.amount, channel: claim.channel, reference: claim.reference, claimId: claim.id, createdById: me.id, description: `Payment by ${CHANNEL_NAMES[claim.channel] ?? claim.channel}` },
       });
       const year = kigaliToday().slice(0, 4);
       const receipt = await tx.receipt.create({ data: { entryId: entry.id, rraNumber: input.rraNumber ?? null, number: `RCT-${year}-${String(await nextNumber(tx, `receipt:${year}`)).padStart(5, '0')}` } });
@@ -302,7 +305,7 @@ export class FinanceController {
     return new StreamableFile(await receiptPdf({
       institution: await this.settings.all(), number: receipt.number, rraNumber: receipt.rraNumber, issued: formatKigali(receipt.issuedAt, { dateStyle: 'long', timeStyle: 'short' }),
       student: student.user.fullName, registrationNumber: student.registrationNumber ?? 'Not issued yet', school: student.school.name, combination: student.combination.name,
-      amount: receipt.entry.amount, channel: receipt.entry.channel ?? '', reference: receipt.entry.reference ?? '', reversed: receipt.entry.reversedBy !== null,
+      amount: receipt.entry.amount, channel: CHANNEL_NAMES[receipt.entry.channel ?? ''] ?? receipt.entry.channel ?? '', reference: receipt.entry.reference ?? '', reversed: receipt.entry.reversedBy !== null,
       balance: (await this.finance.summary(this.db, student.id)).balance,
     }));
   }

@@ -23,6 +23,10 @@ const schema = z.object({
   MAIL_DIR: z.string().default('.data/mail'),
   MAIL_FROM: z.string().default('LearnHub <info.learnhub@gmail.com>'),
   SMTP_URL: z.string().optional(),
+  /** Bank account that receives school fees. Kept out of the code; the Main Administrator can change it in Settings. */
+  PAYMENT_BANK: z.string().default(''),
+  PAYMENT_ACCOUNT: z.string().default(''),
+  PAYMENT_NAME: z.string().default(''),
   RUN_WORKER: z.enum(['true', 'false']).default('true'),
 });
 

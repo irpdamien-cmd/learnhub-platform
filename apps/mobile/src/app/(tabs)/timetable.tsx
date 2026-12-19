@@ -9,9 +9,12 @@ const monday = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay
 export default function Timetable() {
   const [from, setFrom] = useState(monday(today()));
   const q = useGet(`/schedule?from=${from}&to=${addDays(from, 6)}`, true);
+  const office = useGet<any[]>('/office-classes', true);
+  const coming = office.data?.filter((o) => Date.parse(o.endsAt) > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).slice(0, 2) ?? [];
   const router = useRouter();
   return (
     <Screen reload={q.reload}>
+      {coming.length > 0 && <Card title="Monthly class at the office">{coming.map((o, i) => <Line key={o.id} first={!i}><T kind="bold">{fmtDay(o.startsAt)}</T><T>{fmtTime(o.startsAt)} to {fmtTime(o.endsAt)}, {o.place}</T>{o.note && <T kind="soft">{o.note}</T>}{o.cancelledAt && <Tag is="CANCELLED" />}</Line>)}</Card>}
       <T kind="h2">Week of {fmtDate(from)}</T>
       <View style={{ flexDirection: 'row', gap: 8 }}>{([['Before', addDays(from, -7)], ['This week', monday(today())], ['After', addDays(from, 7)]] as const).map(([l, d]) => <View key={l} style={{ flex: 1 }}><Button quiet label={l} onPress={() => setFrom(d)} /></View>)}</View>
       <Load q={q}>{(d) => (

@@ -41,3 +41,7 @@ $env:EXPO_PUBLIC_SERVER_URL = "http://YOUR-COMPUTER-ADDRESS:3000"; npm start
 ```
 
 After updating `pdfjs-dist`, run `npm run viewer`.
+
+## Lettering
+
+The website, the PDFs and the iPhone app use Times New Roman. Android phones do not have it and it may not be copied into an app without a licence, so Android uses Tinos, a free typeface with the same letter widths and nearly the same shapes.

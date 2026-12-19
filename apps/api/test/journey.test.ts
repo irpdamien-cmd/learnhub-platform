@@ -430,6 +430,13 @@ describe('teaching', () => {
     assert.equal(maths.percentage, null, 'no weights are set, so no total is invented');
     assert.equal(maths.grade, null);
     assert.equal(data.attendance.percentage, 100);
+    // The report that is still being written takes its marks from the same tests, without anybody copying them.
+    const live = (await pupil.me.get('/reports/live/mine')).body.subjects.find((s: any) => s.name === 'Mathematics');
+    assert.deepEqual(live.parts, maths.parts);
+    assert.ok(live.parts.length > 0);
+    ok(await pupil.me.get('/reports/live/mine/pdf'));
+    ok(await outsider.me.get(`/reports/live/${pupil.studentId}/pdf`), 403);
+    ok(await w.as.pHead.get(`/reports/live/${pupil.studentId}/pdf`), 404);
     assert.equal((await pupil.me.get('/reports/mine')).body.length, 0);
     ok(await pupil.me.get(`/reports/${report.id}/pdf`), 404);
     ok(await w.as.admin.post('/reports/approve', { ids: [report.id] }), 403);
@@ -494,6 +501,136 @@ describe('teaching', () => {
     ok(await w.as.affairs.patch(`/students/${pupil.studentId}`, { status: 'SUSPENDED' }));
     ok(await pupil.me.get('/library'), 403);
     ok(await pupil.me.get('/my/assessments'), 403);
+  });
+});
+
+describe('photos, agreements, documents, weekly reports, certificates and monthly classes', () => {
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const isPdf = (r: { status: number; body: unknown; raw: Buffer }) => { ok(r as any); assert.equal(r.raw.subarray(0, 5).toString(), '%PDF-'); };
+  let s: Awaited<ReturnType<typeof enrolled>>;
+  let other: Awaited<ReturnType<typeof enrolled>>;
+  before(async () => {
+    // Earlier tests used up the registrations allowed from one address.
+    await db.rateLimit.deleteMany();
+    s = await enrolled(90, null);
+    other = await enrolled(91, null);
+  });
+
+  test('students pay into the account in the settings, with their student ID as reference', async () => {
+    const before = await s.me.get('/finance/mine');
+    assert.equal(before.body.payTo.reference, (await db.student.findUniqueOrThrow({ where: { id: s.studentId } })).registrationNumber);
+    const setting = { bank: 'Test Bank', account: '000111222', payee: 'Test Payee', code: '*1*2#' };
+    ok(await w.as.accountant.put('/admin/settings/payment.ekash', { value: setting }), 403);
+    ok(await w.as.admin.put('/admin/settings/payment.ekash', { value: setting }));
+    const now = await s.me.get('/finance/mine');
+    for (const [k, v] of Object.entries(setting)) assert.equal(now.body.payTo[k], v);
+  });
+
+  test('a student adds a photo, and only the right staff can download the registration form', async () => {
+    ok(await s.me.upload('/records/photo', Buffer.from('not a picture'), 'photo.png'), 400);
+    ok(await s.me.upload('/records/photo', PNG, 'photo.png'), 201);
+    assert.equal((await s.me.get('/auth/me')).body.hasPhoto, true);
+    isPdf(await s.me.get('/records/registration-form'));
+    for (const c of [w.as.head, w.as.affairs, w.as.admin]) isPdf(await c.get(`/records/students/${s.studentId}/registration-form`));
+    ok(await w.as.head.get(`/records/students/${s.studentId}/photo`));
+    for (const c of [w.as.pHead, w.as.pAffairs]) ok(await c.get(`/records/students/${s.studentId}/registration-form`), 404);
+    for (const c of [w.as.teacher, w.as.accountant, other.me]) ok(await c.get(`/records/students/${s.studentId}/registration-form`), 403);
+    assert.equal((await w.as.affairs.get('/students?q=Applicant%2090')).body[0].hasPhoto, true);
+  });
+
+  test('an agreement is signed once, and a new version must be signed again', async () => {
+    const a = (await s.me.get('/records/agreement')).body;
+    assert.equal(a.audience, 'STUDENT');
+    ok(await s.me.post('/records/agreement/sign', { agreementId: a.id, agree: false }), 400);
+    ok(await s.me.post('/records/agreement/sign', { agreementId: a.id, agree: true }));
+    ok(await s.me.post('/records/agreement/sign', { agreementId: a.id, agree: true }), 409);
+    isPdf(await s.me.get('/records/agreement/pdf'));
+    assert.equal((await s.me.get('/auth/me')).body.agreementDue, false);
+    isPdf(await w.as.head.get(`/records/agreements/${s.userId}/pdf`));
+    ok(await w.as.pHead.get(`/records/agreements/${s.userId}/pdf`), 404);
+    ok(await w.as.teacher.get(`/records/agreements/${s.userId}/pdf`), 403);
+    ok(await w.as.head.post('/records/agreements', { audience: 'STUDENT', title: 'New', body: '# One\nText that is long enough to be an agreement.' }), 403);
+    ok(await w.as.admin.post('/records/agreements', { audience: 'STUDENT', title: 'New', body: '# One\nText that is long enough to be an agreement.' }), 201);
+    ok(await s.me.post('/records/agreement/sign', { agreementId: a.id, agree: true }), 409);
+    assert.equal((await s.me.get('/auth/me')).body.agreementDue, true);
+    ok(await s.me.post('/records/agreement/sign', { agreementId: (await s.me.get('/records/agreement')).body.id, agree: true }));
+  });
+
+  test('office documents are for staff, and reach a teacher or student only when shared', async () => {
+    ok(await w.as.head.upload('/documents', PDF, 'manual.pdf', { title: 'Manual', kind: 'PROCEDURE' }), 403);
+    const doc = await w.as.admin.upload('/documents', PDF, 'manual.pdf', { title: 'Manual', kind: 'PROCEDURE', forStaff: 'true' });
+    ok(doc, 201);
+    const secret = await w.as.admin.upload('/documents', PDF, 'letter.pdf', { title: 'Letter', kind: 'TEMPLATE', forStaff: 'false' });
+    const sees = async (c: Client) => (await c.get('/documents')).body.map((d: any) => d.title).sort();
+    for (const c of [w.as.head, w.as.accountant, w.as.affairs]) assert.deepEqual(await sees(c), ['Manual']);
+    for (const c of [w.as.teacher, s.me]) { assert.deepEqual(await sees(c), []); ok(await c.get(`/documents/${doc.body.id}/file`), 404); }
+    ok(await w.as.head.get(`/documents/${secret.body.id}/file`), 404);
+    ok(await w.as.head.post(`/documents/${doc.body.id}/share`, { userIds: [w.users.teacher.id] }), 403);
+    ok(await w.as.admin.post(`/documents/${doc.body.id}/share`, { userIds: [w.users.teacher.id, s.userId] }));
+    for (const c of [w.as.teacher, s.me]) { assert.deepEqual(await sees(c), ['Manual']); ok(await c.get(`/documents/${doc.body.id}/file`)); }
+    assert.deepEqual((await w.as.teacher.get('/documents')).body[0].shares, [], 'names of other people stay private');
+    ok(await w.as.admin.post(`/documents/${doc.body.id}/unshare`, { userId: s.userId }));
+    ok(await s.me.get(`/documents/${doc.body.id}/file`), 404);
+    ok(await w.as.admin.patch(`/documents/${doc.body.id}`, { archived: true }));
+    ok(await w.as.teacher.get(`/documents/${doc.body.id}/file`), 404);
+    for (const name of ['registration-form', 'school-report', 'certificate', 'weekly-report', 'agreement']) isPdf(await w.as.head.get(`/documents/samples/${name}`));
+  });
+
+  test('everyone has a weekly report, and a student report is private', async () => {
+    for (const c of [...Object.values(w.as), s.me]) {
+      const list = await c.get('/weekly-reports');
+      ok(list);
+      ok(await c.get(`/weekly-reports/${list.body.weeks[0].week}`));
+      isPdf(await c.get(`/weekly-reports/${list.body.weeks[0].week}/pdf`));
+    }
+    ok(await w.as.head.get(`/weekly-reports?studentId=${s.studentId}`));
+    ok(await w.as.pHead.get(`/weekly-reports?studentId=${s.studentId}`), 404);
+    for (const c of [w.as.teacher, other.me]) ok(await c.get(`/weekly-reports?studentId=${s.studentId}`), 403);
+  });
+
+  test('a certificate needs full payment, and only Student Affairs downloads it', async () => {
+    const ask = { studentId: s.studentId, kind: 'YEAR', completed: true };
+    ok(await w.as.affairs.post('/certificates', { ...ask, reason: 'Test' }), 409);
+    const { balance } = (await s.me.get('/finance/mine')).body.summary;
+    ok(await w.as.accountant.post(`/finance/claims/${await pay(s, balance, 'CERT90')}/verify`, { checkedAgainstRecords: true }));
+    const ready = (await w.as.affairs.get(`/certificates/students/${s.studentId}`)).body;
+    assert.equal(ready.blocked, null);
+    assert.ok(ready.YEAR.length > 0, 'the last report is missing');
+    ok(await w.as.affairs.post('/certificates', ask), 400);
+    ok(await w.as.head.post('/certificates', { ...ask, reason: 'Test' }), 403);
+    ok(await w.as.pAffairs.post('/certificates', { ...ask, reason: 'Test' }), 404);
+    const c = await w.as.affairs.post('/certificates', { ...ask, reason: 'Results were checked on paper' });
+    ok(c, 201);
+    assert.match(c.body.number, /^CERT-\d{4}-\d{5}$/);
+    const kept = await db.certificate.findUniqueOrThrow({ where: { id: c.body.id } });
+    assert.equal((kept.data as any).student, 'Applicant 90');
+    isPdf(await w.as.affairs.get(`/certificates/${c.body.id}/pdf?download=1`));
+    isPdf(await s.me.get(`/certificates/${c.body.id}/pdf`));
+    ok(await s.me.get(`/certificates/${c.body.id}/pdf?download=1`), 403);
+    ok(await other.me.get(`/certificates/${c.body.id}/pdf`), 404);
+    ok(await w.as.pAffairs.get(`/certificates/${c.body.id}/pdf`), 404);
+    ok(await w.as.affairs.post(`/certificates/${c.body.id}/withdraw`, { note: 'Wrong name' }));
+    assert.deepEqual((await s.me.get('/certificates/mine')).body, []);
+    ok(await s.me.get(`/certificates/${c.body.id}/pdf`), 404);
+  });
+
+  test('monthly classes keep their weekday, and attendance is taken on the day', async () => {
+    const { monthlyDates } = await import('../dist/office.js');
+    assert.deepEqual(monthlyDates('2027-01-02', 3), ['2027-01-02', '2027-02-06', '2027-03-06']);
+    assert.deepEqual(monthlyDates('2027-01-30', 2), ['2027-01-30', '2027-02-27']);
+    const plan = { title: 'Monthly class', place: 'Office', date: w.today, start: 540, end: 840, months: 3 };
+    ok(await w.as.teacher.post('/office-classes', plan), 403);
+    ok(await w.as.head.post('/office-classes', plan), 201);
+    const mine = (await s.me.get('/office-classes')).body;
+    assert.equal(mine.length, 3);
+    assert.equal((await w.as.pHead.get('/office-classes')).body.length, 0);
+    const first = mine[0].id;
+    await db.officeClass.update({ where: { id: first }, data: { startsAt: new Date(Date.now() - 3_600_000), endsAt: new Date(Date.now() + 3_600_000) } });
+    ok(await s.me.get(`/office-classes/${first}/register`), 403);
+    ok(await w.as.teacher.put(`/office-classes/${mine[2].id}/register`, { marks: [{ studentId: s.studentId, status: 'PRESENT' }] }), 409);
+    ok(await w.as.teacher.put(`/office-classes/${first}/register`, { marks: [{ studentId: s.studentId, status: 'PRESENT' }] }));
+    assert.equal((await s.me.get('/office-classes')).body.find((c: any) => c.id === first).mine, 'PRESENT');
+    ok(await w.as.head.post(`/office-classes/${mine[1].id}/cancel`, { note: 'Holiday' }));
   });
 });
 

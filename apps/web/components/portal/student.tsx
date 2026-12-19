@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, api, fmtDate, fmtDateTime, money, today, useGet, word } from '@/lib/api';
 import { Act, Facts, type Field, Form, Load, notify, Page, Panel, Table, Tabs, Tag } from '../ui';
+import { ReportSoFar } from './records';
 import { useMe } from './shell';
 
 // ── Application ──
@@ -126,11 +127,19 @@ export function Fees() {
               <Facts items={[['Total fees', money(a.summary.totalFees)], ['Paid and confirmed', money(a.summary.paid)]]} />
               {a.summary.next ? <p>Next: <strong>{money(a.summary.next.amount)}</strong> by {fmtDate(a.summary.next.dueOn)} ({a.summary.next.label.toLowerCase()}).</p> : <p>You have nothing to pay now.</p>}
             </Panel>
-            <Panel title="Pay by Mobile Money">
-              <p>Send the money to <strong>{a.payTo.number}</strong>. Check that the name shown is <strong>{a.payTo.payee}</strong>.</p>
-              <p>Then tell us about the payment here. It counts after an accountant confirms it.</p>
-              <Form button="Send payment details" done="Sent. We will tell you when it is confirmed." initial={{ channel: 'MOMO', paidAt: today() }} fields={[
-                { name: 'amount', label: 'Amount in RWF', type: 'number', min: 1, step: '1' }, { name: 'channel', label: 'Paid by', type: 'select', options: [['MOMO', 'Mobile Money'], ['BANK', 'Bank']] },
+            <Panel title="Pay with eKash">
+              {a.payTo.account ? (
+                <ol className="numbered">
+                  <li><span>On the phone with your MTN MoMo or Airtel Money, press <strong className="code">{a.payTo.code}</strong></span></li>
+                  <li><span>Send the money to the {a.payTo.bank} account <strong className="code">{a.payTo.account}</strong> <Copy text={a.payTo.account} what="account number" /></span></li>
+                  <li><span>Check that the name shown is <strong>{a.payTo.payee}</strong>. Stop if it is another name.</span></li>
+                  <li><span>As the reference, write your {a.payTo.firstPayment ? 'application number' : 'student ID'} <strong className="code">{a.payTo.reference}</strong> <Copy text={a.payTo.reference} what="reference" /></span></li>
+                </ol>
+              ) : <p className="note wait">The payment account is not set yet. Ask the accounts office before you send money.</p>}
+              <h3>After you have paid</h3>
+              <p>Tell us about the payment here. It counts after an accountant confirms it.</p>
+              <Form button="Send payment details" done="Sent. We will tell you when it is confirmed." initial={{ channel: 'EKASH', paidAt: today() }} fields={[
+                { name: 'amount', label: 'Amount in RWF', type: 'number', min: 1, step: '1' }, { name: 'channel', label: 'Paid by', type: 'select', options: [['EKASH', 'eKash, from MoMo or Airtel Money'], ['BANK', 'At the bank']] },
                 { name: 'reference', label: 'Transaction reference', hint: 'From the message you received after paying.' }, { name: 'paidAt', label: 'Date you paid', type: 'date', max: today() },
                 { name: 'file', label: 'Screenshot or proof', type: 'file', required: false, accept: 'application/pdf,image/png,image/jpeg' },
               ]} run={async (v) => { const f = new FormData(); for (const k of ['amount', 'channel', 'reference', 'paidAt']) f.append(k, String(v[k])); if (v.file) f.append('file', v.file); await api('POST', '/finance/claims', f); await q.reload(); await reloadMe(); }} />
@@ -145,13 +154,33 @@ export function Fees() {
   );
 }
 
+function Copy({ text, what }: { text: string; what: string }) {
+  return <button type="button" className="btn quiet !min-h-9 !px-3 !py-0" aria-label={`Copy the ${what}`} onClick={() => navigator.clipboard.writeText(text).then(() => notify('Copied'), () => notify('Copying did not work. Write it down instead.', true))}>Copy</button>;
+}
+
 // ── Library ──
+
+const length = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+export function VideoCard({ m, where = false }: { m: any; where?: boolean }) {
+  const total = m.published?.durationSeconds ?? 0;
+  const seen = m.progress?.completedAt ? 1 : total ? Math.min(1, (m.progress?.seconds ?? 0) / total) : 0;
+  return (
+    <article className="video">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className="shot">{m.poster && <img src={m.poster} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} />}<b />{total > 0 && <small>{length(total)}</small>}{seen > 0 && <progress value={seen} max={1} aria-label={`${Math.round(seen * 100)}% of ${m.title} watched`} />}</div>
+      <div><Link href={`/portal/library/${m.id}`}><strong>{m.title}</strong></Link><p>{where ? `${m.subject.name}, chapter ${m.chapter.number}: ${m.chapter.title}` : m.objective}</p>{m.progress?.completedAt ? <Tag is="COMPLETED">Finished</Tag> : m.progress?.seconds ? <Tag>Continue</Tag> : null}</div>
+    </article>
+  );
+}
+const PaperList = ({ items }: { items: any[] }) => (
+  <ul className="list">{items.map((r) => <li key={r.id}><div><Link href={`/portal/library/${r.id}`}><strong>{r.title}</strong></Link><p className="soft">{word(r.kind)}. {r.objective}</p></div>{r.progress?.completedAt ? <Tag is="COMPLETED">Finished</Tag> : r.progress?.seconds ? <Tag>Started</Tag> : null}</li>)}</ul>
+);
 
 export function Library() {
   const q = useGet<any[]>('/library');
   const [subject, setSubject] = useState('');
   return (
-    <Page title="Lessons" intro="Lessons of your combination, checked by a head teacher.">
+    <Page title="Lessons" intro="Watch the video of a chapter first. Its notes and materials are right under it.">
       <Load q={q} empty="No lesson is published for your subjects yet. We will tell you when one arrives.">{(rows) => {
         const subjects = [...new Map(rows.map((r) => [r.subject.id, r.subject.name])).entries()] as [string, string][];
         const shown = rows.filter((r) => !subject || r.subject.id === subject);
@@ -161,9 +190,7 @@ export function Library() {
             <Tabs label="Subject" items={[['', 'All subjects'], ...subjects]} value={subject} onChange={setSubject} />
             {chapters.map((c) => (
               <Panel key={c.chapter.id} title={`${c.subject.name}, chapter ${c.chapter.number}: ${c.chapter.title}`}>
-                <ul className="list">{shown.filter((r) => r.chapter.id === c.chapter.id).map((r) => (
-                  <li key={r.id}><div><Link href={`/portal/library/${r.id}`}><strong>{r.title}</strong></Link><p className="soft">{word(r.kind)}{r.published.durationSeconds ? `, ${Math.max(1, Math.round(r.published.durationSeconds / 60))} min` : ''}. {r.objective}</p></div>{r.progress?.completedAt ? <Tag is="COMPLETED">Finished</Tag> : r.progress?.seconds ? <Tag>Started</Tag> : null}</li>
-                ))}</ul>
+                <Chapter items={shown.filter((r) => r.chapter.id === c.chapter.id)} />
               </Panel>
             ))}
           </>
@@ -173,10 +200,24 @@ export function Library() {
   );
 }
 
+function Chapter({ items }: { items: any[] }) {
+  const videos = items.filter((r) => r.kind === 'VIDEO');
+  const papers = items.filter((r) => r.kind !== 'VIDEO');
+  return (
+    <>
+      {videos.length > 0 ? <div className="videos">{videos.map((v) => <VideoCard key={v.id} m={v} />)}</div> : <p className="soft">The video of this chapter is not published yet.</p>}
+      {papers.length > 0 && <><h3>Notes and materials</h3><PaperList items={papers} /></>}
+    </>
+  );
+}
+
 export function Lesson({ id }: { id: string }) {
   const list = useGet<any[]>('/library');
   const open = useGet(`/library/${id}/open`);
   const item = list.data?.find((m) => m.id === id);
+  const others = list.data?.filter((m) => item && m.chapter.id === item.chapter.id && m.id !== id) ?? [];
+  const papers = others.filter((m) => m.kind !== 'VIDEO');
+  const videos = others.filter((m) => m.kind === 'VIDEO');
   return (
     <Page title={item?.title ?? 'Lesson'} intro={item?.objective} actions={<Link className="btn quiet" href="/portal/library">All lessons</Link>}>
       <Load q={open}>{(o) => o.kind === 'VIDEO'
@@ -185,6 +226,8 @@ export function Lesson({ id }: { id: string }) {
           {!item?.progress?.completedAt && <button className="btn" onClick={async () => { await api('POST', `/library/${id}/progress`, { done: true }); await list.reload(); notify('Marked as finished'); }}>I have finished this</button>}</div></>}
       </Load>
       {item?.description && <p className="max-w-prose whitespace-pre-wrap">{item.description}</p>}
+      {papers.length > 0 && <Panel title={item.kind === 'VIDEO' ? 'Notes and materials for this video' : 'More notes of this chapter'}><PaperList items={papers} /></Panel>}
+      {videos.length > 0 && <Panel title={item.kind === 'VIDEO' ? 'More videos of this chapter' : 'Video of this chapter'}><div className="videos">{videos.map((v) => <VideoCard key={v.id} m={v} />)}</div></Panel>}
     </Page>
   );
 }
@@ -289,7 +332,8 @@ export function MyReports() {
   const q = useGet<any[]>('/reports/mine');
   const a = useGet('/schedule/attendance/mine');
   return (
-    <Page title="My reports">
+    <Page title="My reports" actions={<Link className="btn quiet" href="/portal/weekly">Weekly report</Link>}>
+      <ReportSoFar />
       <Panel title="Signed reports"><Load q={q}>{(rows) => <Table caption="Reports" head={['Report', 'Term', 'Signed', '']} empty="Your first report appears here after your head teacher signs it." rows={rows.map((r) => [r.kind === 'MIDTERM' ? 'Midterm' : 'End of term', `${r.term.number}, ${r.term.year.name}`, fmtDate(r.approvedAt), <a key="d" className="btn quiet" href={`/api/reports/${r.id}/pdf`}>Download PDF</a>])} />}</Load></Panel>
       <Panel title="Attendance"><Load q={a}>{(d) => <><div className="row">{Object.entries(d.counts).map(([k, n]) => <Tag key={k} is={k}>{word(k)}: {String(n)}</Tag>)}</div><Table caption="Attendance" head={['Class', 'When', 'Status', 'Reason']} empty="No class is recorded yet." rows={d.lessons.map((l: any) => [l.subject, fmtDateTime(l.startsAt), <Tag key="s" is={l.status} />, l.reason])} /></>}</Load></Panel>
     </Page>

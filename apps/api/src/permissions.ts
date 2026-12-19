@@ -10,6 +10,7 @@ export const RESERVED = [
   'finance.adjust',
   'students.correct_number',
   'results.override',
+  'documents.manage',
   'system.view',
 ] as const;
 
@@ -21,6 +22,9 @@ export const GRANTABLE = [
   'applications.review',
   'students.view',
   'students.manage',
+  'students.records',
+  'certificates.manage',
+  'documents.view',
   'finance.view',
   'finance.verify',
   'finance.record',
@@ -47,9 +51,10 @@ export const DEFAULTS: Record<RoleName, readonly Permission[]> = {
   HEAD_OF_SCHOOL: [
     'calendar.manage', 'classes.manage', 'teachers.view', 'students.view', 'finance.totals', 'content.approve',
     'integrity.review', 'attendance.view', 'timetable.manage', 'marks.view', 'reports.prepare', 'reports.approve',
+    'students.records', 'documents.view',
   ],
-  ACCOUNTANT: ['students.view', 'finance.view', 'finance.verify', 'finance.record', 'finance.request_adjustment', 'finance.totals'],
-  STUDENT_AFFAIRS: ['applications.review', 'students.view', 'students.manage', 'attendance.view', 'attendance.record'],
+  ACCOUNTANT: ['students.view', 'finance.view', 'finance.verify', 'finance.record', 'finance.request_adjustment', 'finance.totals', 'documents.view'],
+  STUDENT_AFFAIRS: ['applications.review', 'students.view', 'students.manage', 'students.records', 'certificates.manage', 'documents.view', 'attendance.view', 'attendance.record'],
   TEACHER: ['content.create', 'assessments.create', 'attendance.record', 'attendance.view', 'marks.view'],
   STUDENT: ['learn'],
 };

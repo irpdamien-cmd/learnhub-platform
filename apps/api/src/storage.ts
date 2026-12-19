@@ -19,12 +19,15 @@ export function detectMime(head: Buffer): string | null {
   if (startsWith(head, '1a45dfa3')) return 'video/webm';
   if (startsWith(head, '504b0304') && head.includes('ppt/')) return PPTX;
   if (startsWith(head, '504b0304') && head.includes('word/')) return DOCX;
+  if (startsWith(head, '504b0304') && head.includes('xl/')) return XLSX;
   // Office files do not always name their main folder in the first block.
   if (startsWith(head, '504b0304') && head.includes('[Content_Types].xml')) return 'application/x-office';
   return null;
 }
 export const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 export const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export interface SavedFile {
   key: string;
@@ -71,7 +74,7 @@ export class Storage {
       const { bytesRead } = await handle.read(head, 0, head.length, 0);
       await handle.close();
       let mime = detectMime(head.subarray(0, bytesRead));
-      if (mime === 'application/x-office') mime = file.filename.toLowerCase().endsWith('.pptx') ? PPTX : DOCX;
+      if (mime === 'application/x-office') mime = /\.pptx$/i.test(file.filename) ? PPTX : /\.xlsx$/i.test(file.filename) ? XLSX : DOCX;
       if (!mime || !allowed.includes(mime)) throw new BadRequestException('This type of file is not accepted here');
       await rename(temp, target);
       return { key, mime, size, sha256: hash.digest('hex'), fileName: cleanName(file.filename) };

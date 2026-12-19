@@ -9,8 +9,7 @@
     "viewer": "node scripts/viewer.mjs"
   },
   "dependencies": {
-    "@expo-google-fonts/atkinson-hyperlegible-next": "^0.4.1",
-    "@expo-google-fonts/bricolage-grotesque": "^0.4.2",
+    "@expo-google-fonts/tinos": "^0.4.2",
     "@react-native-community/netinfo": "12.0.1",
     "@react-native-picker/picker": "2.11.4",
     "expo": "^58.1.4",

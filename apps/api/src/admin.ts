@@ -316,17 +316,21 @@ export class StudentsController {
   constructor(private readonly db: Db) {}
 
   @Need('students.view', 'marks.view') @Get()
-  list(@Me() me: CurrentUser, @Query() query: unknown) {
+  async list(@Me() me: CurrentUser, @Query() query: unknown) {
     const q = parse(z.object({ q: z.string().max(80).default(''), classId: uuid.optional(), unassigned: z.literal('1').optional() }), query);
-    return this.db.student.findMany({
+    const rows = await this.db.student.findMany({
       where: {
         ...inSchool(me), ...(q.classId ? { classId: q.classId } : {}), ...(q.unassigned ? { classId: null, status: 'ACTIVE' } : {}),
         ...(me.role === 'TEACHER' ? { class: { assignments: { some: { teacherId: me.id } } } } : {}),
         ...(q.q ? { OR: [{ registrationNumber: { contains: q.q, mode: 'insensitive' } }, { user: { fullName: { contains: q.q, mode: 'insensitive' } } }] } : {}),
       },
       orderBy: { user: { fullName: 'asc' } }, take: 300,
-      select: { id: true, registrationNumber: true, status: true, user: { select: { fullName: true } }, school: { select: { name: true } }, combination: { select: { id: true, code: true } }, class: { select: { id: true, name: true } } },
+      select: {
+        id: true, registrationNumber: true, status: true, school: { select: { name: true } }, combination: { select: { id: true, code: true } }, class: { select: { id: true, name: true } },
+        user: { select: { fullName: true, photoKey: true, application: { select: { _count: { select: { documents: { where: { type: 'PASSPORT_PHOTO', status: { not: 'REJECTED' }, mime: { in: ['image/png', 'image/jpeg'] } } } } } } } } },
+      },
     });
+    return rows.map(({ user: { photoKey, application, fullName }, ...s }) => ({ ...s, user: { fullName }, hasPhoto: photoKey !== null || (application?._count.documents ?? 0) > 0 }));
   }
 
   @Need('students.manage') @Patch(':id')

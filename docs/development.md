@@ -19,7 +19,7 @@
 | `RUN_WORKER` | `false` turns background jobs off in this process |
 | `BACKUP_DIR`, `BACKUP_KEEP_DAYS` | See [backup](backup.md) |
 
-School rules, such as instalments, pass mark, required documents and the Mobile Money number, are not in this file. The Main Administrator changes them under **Settings**, and each change is in the audit log.
+School rules, such as instalments, pass mark, required documents and the payment account, are not in this file. The Main Administrator changes them under **Settings**, and each change is in the audit log.
 
 ## Database
 
@@ -42,3 +42,11 @@ Never edit a migration that has run on a server. `npm run migrate` applies new o
 - Money and marks change only through `packages/rules` and the ledger. A balance is always calculated.
 - Anything a school can decide is a setting in `apps/api/src/settings.ts`. If the school has not decided it, the default is empty and the screen says so.
 - Messages are rows in the database with a key that can exist once, so a repeated job cannot send a message twice.
+
+## Papers and records
+
+- `records.ts`: photos, registration forms and signed agreements. `agreements.ts` holds the first texts.
+- `office.ts`: office documents, certificates and the monthly class.
+- `weekly.ts`: the weekly report of each role. It is calculated when it is opened, so nothing is stored.
+- `reports.ts`: `/reports/live` shows the school report while the term is running, from the same marks as the signed one.
+- `pdf.ts`: the layout of every PDF. A certificate keeps the details of the day it was issued.

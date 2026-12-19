@@ -1,7 +1,7 @@
 {
  "area": "Browser workflows, pages and accessibility",
- "ranAt": "2026-12-19T07:12:42.898Z",
- "passed": 81,
+ "ranAt": "2026-12-19T09:29:06.877Z",
+ "passed": 85,
  "failed": 0,
  "cases": [
   {
@@ -306,6 +306,22 @@
   },
   {
    "name": "the head teacher signs a report and the student downloads it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student signs the agreement, adds a photo, and the office downloads the registration form (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator shares a document with a teacher (computer)",
+   "ok": true
+  },
+  {
+   "name": "Student Affairs issues a certificate, and the student sees it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the head teacher plans the monthly class, and the student sees it (computer)",
    "ok": true
   },
   {

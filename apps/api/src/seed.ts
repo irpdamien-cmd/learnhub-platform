@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, stat, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import PDFDocument from 'pdfkit';
@@ -10,6 +12,8 @@ import { addDays, Db, kigaliTime, kigaliToday, sha256 } from './common.js';
 import { config } from './config.js';
 import { Finance } from './finance.js';
 import { Notifier } from './notifications.js';
+import { monthlyDates } from './office.js';
+import { TIMES, TIMES_BOLD } from './pdf.js';
 import { Settings } from './settings.js';
 import { Storage } from './storage.js';
 
@@ -66,7 +70,7 @@ async function demo(password?: string): Promise<void> {
   const staff = (name: string, fullName: string, role: 'MAIN_ADMIN' | 'HEAD_OF_SCHOOL' | 'ACCOUNTANT' | 'STUDENT_AFFAIRS' | 'TEACHER', schoolId: string | null) =>
     db.user.create({ data: { email: `${name}@demo.learnhub.test`, fullName, role, schoolId, status: 'ACTIVE', passwordHash } });
   const admin = await staff('admin', 'Demo Administrator', 'MAIN_ADMIN', null);
-  await staff('head', 'Demo Head Teacher', 'HEAD_OF_SCHOOL', own.id);
+  const head = await staff('head', 'Demo Head Teacher', 'HEAD_OF_SCHOOL', own.id);
   const accountant = await staff('accountant', 'Demo Accountant', 'ACCOUNTANT', null);
   const affairs = await staff('affairs', 'Demo Affairs Officer', 'STUDENT_AFFAIRS', own.id);
   const teacher = await staff('teacher', 'Demo Teacher One', 'TEACHER', own.id);
@@ -111,8 +115,8 @@ async function demo(password?: string): Promise<void> {
       await finance.billTerm(tx, student.id, term.id, admin.id);
       if (paid) {
         const reference = `DEMO${String(i).padStart(6, '0')}`;
-        const claim = await tx.paymentClaim.create({ data: { studentId: student.id, amount: paid, channel: 'MOMO', reference, paidAt: new Date(), status: 'VERIFIED', submittedById: user.id, reviewedById: accountant.id, reviewedAt: new Date() } });
-        const entry = await tx.ledgerEntry.create({ data: { studentId: student.id, kind: 'PAYMENT', amount: paid, channel: 'MOMO', reference, claimId: claim.id, description: 'Payment by MOMO', createdById: accountant.id } });
+        const claim = await tx.paymentClaim.create({ data: { studentId: student.id, amount: paid, channel: 'EKASH', reference, paidAt: new Date(), status: 'VERIFIED', submittedById: user.id, reviewedById: accountant.id, reviewedAt: new Date() } });
+        const entry = await tx.ledgerEntry.create({ data: { studentId: student.id, kind: 'PAYMENT', amount: paid, channel: 'EKASH', reference, claimId: claim.id, description: 'Payment by eKash', createdById: accountant.id } });
         await tx.receipt.create({ data: { entryId: entry.id, number: `RCT-DEMO-${String(i).padStart(5, '0')}` } });
       }
       await finance.registerIfReady(tx, student.id, null);
@@ -122,8 +126,12 @@ async function demo(password?: string): Promise<void> {
   const students = [];
   for (let i = 1; i <= 12; i++) students.push(await person(i, own.id, mcb.id, classA.id, [60_000, 110_000, 11_000, 55_000][i % 4]!));
   for (let i = 13; i <= 18; i++) students.push(await person(i, partner.id, meg.id, classB.id, i % 2 ? 50_000 : 25_000));
+  for (const [i, s] of students.entries()) {
+    const picture = await silhouette(i);
+    await db.user.update({ where: { id: s.userId }, data: { photoKey: await put(storage, 'photos', picture), photoMime: 'image/png' } });
+  }
   const unpaid = await person(19, own.id, mcb.id, null, 0);
-  await db.paymentClaim.create({ data: { studentId: unpaid.id, amount: 11_000, channel: 'MOMO', reference: 'DEMOWAIT01', paidAt: new Date(), submittedById: unpaid.userId } });
+  await db.paymentClaim.create({ data: { studentId: unpaid.id, amount: 11_000, channel: 'EKASH', reference: 'DEMOWAIT01', paidAt: new Date(), submittedById: unpaid.userId } });
 
   // ── One application waiting for review ──
   const applicant = await db.user.create({ data: { email: 'applicant@demo.learnhub.test', fullName: 'Demo Applicant', role: 'STUDENT', status: 'ACTIVE', passwordHash } });
@@ -136,9 +144,10 @@ async function demo(password?: string): Promise<void> {
     },
   });
   for (const type of ['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT'] as const) {
-    const bytes = await pdf(`DEMO ${type.replaceAll('_', ' ')}`, ['This is an invented document for testing. It belongs to nobody.']);
+    const photo = type === 'PASSPORT_PHOTO';
+    const bytes = photo ? await silhouette(20) : await pdf(`DEMO ${type.replaceAll('_', ' ')}`, ['This is an invented document for testing. It belongs to nobody.']);
     const key = await put(storage, 'documents', bytes);
-    await db.document.create({ data: { applicationId: waiting.id, type, fileName: `demo-${type.toLowerCase()}.pdf`, mime: 'application/pdf', size: bytes.length, storageKey: key, sha256: sha256(bytes) } });
+    await db.document.create({ data: { applicationId: waiting.id, type, fileName: `demo-${type.toLowerCase()}.${photo ? 'png' : 'pdf'}`, mime: photo ? 'image/png' : 'application/pdf', size: bytes.length, storageKey: key, sha256: sha256(bytes) } });
   }
 
   // ── Materials ──
@@ -146,13 +155,19 @@ async function demo(password?: string): Promise<void> {
     const m = await db.material.create({ data: { schoolId: own.id, shared: true, subjectId: subject[code]!.id, chapterId, authorId, kind, title, objective, downloadable: kind === 'NOTES' } });
     const key = typeof file === 'string' ? file : await put(storage, 'materials', file);
     const size = (await stat(storage.path(key))).size;
-    const v = await db.materialVersion.create({ data: { materialId: m.id, version: 1, fileName: kind === 'VIDEO' ? 'lesson.mp4' : 'notes.pdf', mime: kind === 'VIDEO' ? 'video/mp4' : 'application/pdf', size, storageKey: key, status, submittedAt: new Date(), videoState: kind === 'VIDEO' ? 'QUEUED' : 'NONE', durationSeconds: kind === 'VIDEO' ? 90 : null, exceptionReason: kind === 'VIDEO' ? 'Short sample for the demo' : null, ...(status === 'APPROVED' ? { reviewedAt: new Date() } : {}) } });
+    const v = await db.materialVersion.create({ data: { materialId: m.id, version: 1, fileName: kind === 'VIDEO' ? 'lesson.mp4' : 'notes.pdf', mime: kind === 'VIDEO' ? 'video/mp4' : 'application/pdf', size, storageKey: key, status, submittedAt: new Date(), videoState: kind === 'VIDEO' ? 'QUEUED' : 'NONE', durationSeconds: kind === 'VIDEO' ? (title.startsWith('Demo') ? 20 : 90) : null, exceptionReason: kind === 'VIDEO' ? 'Short sample for the demo' : null, ...(status === 'APPROVED' ? { reviewedAt: new Date() } : {}) } });
     if (status === 'APPROVED') await db.material.update({ where: { id: m.id }, data: { publishedId: v.id } });
   };
   await material(teacher.id, 'MATH001', sequences.id, 'NOTES', 'Arithmetic sequences', 'Find any term and the sum of an arithmetic sequence', await pdf('Arithmetic sequences', ['In an arithmetic sequence, each term is the one before it plus a fixed number d.', 'Term n is u(n) = u(1) + (n - 1)d.', 'Example: 3, 7, 11, 15 has u(1) = 3 and d = 4, so the tenth term is 3 + 9 x 4 = 39.', 'The sum of the first n terms is n(u(1) + u(n)) / 2.']), 'APPROVED');
   await material(teacher.id, 'MATH001', logs.id, 'NOTES', 'Laws of logarithms', 'Simplify expressions that contain logarithms', await pdf('Laws of logarithms', ['log(ab) = log a + log b', 'log(a / b) = log a - log b', 'log(a^n) = n log a', 'Example: log 2 + log 50 = log 100 = 2 in base 10.']), 'APPROVED');
   await material(teacher2.id, 'CHEM002', atoms.id, 'NOTES', 'Protons, neutrons and electrons', 'Describe the parts of an atom', await pdf('Atomic structure', ['The atomic number is the number of protons.', 'The mass number is protons plus neutrons.', 'A neutral atom has as many electrons as protons.']), 'APPROVED');
   await material(teacher2.id, 'BIO003', cells.id, 'NOTES', 'Plant and animal cells', 'Compare plant and animal cells', await pdf('Cells', ['Both have a nucleus, cytoplasm and a cell membrane.', 'Plant cells also have a cell wall, chloroplasts and a large vacuole.']), 'SUBMITTED');
+  // Every chapter has a video first and its notes after it.
+  for (const [author, code, chapterId, title, objective] of [
+    [teacher.id, 'MATH001', logs.id, 'Demo lesson: logarithms', 'See where the video of this chapter appears'],
+    [teacher2.id, 'CHEM002', atoms.id, 'Demo lesson: the atom', 'See where the video of this chapter appears'],
+    [teacher2.id, 'BIO003', cells.id, 'Demo lesson: the cell', 'See where the video of this chapter appears'],
+  ] as const) await material(author, code, chapterId, 'VIDEO', title, objective, await demoVideo(storage, title), 'APPROVED');
   const videoKey = `video-source/${randomUUID()}`;
   await mkdir(dirname(storage.path(videoKey)), { recursive: true });
   execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24:duration=90', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-af', 'volume=0.05', '-f', 'mp4', storage.path(videoKey)]);
@@ -195,6 +210,30 @@ async function demo(password?: string): Promise<void> {
       if (past) await db.attendance.createMany({ data: students.slice(0, 12).map((s, i) => ({ lessonId: lesson.id, studentId: s.id, recordedById: t.id, status: i === 11 ? ('ABSENT' as const) : (i + week + offset) % 7 === 0 ? ('LATE' as const) : ('PRESENT' as const) })) });
     }
   }
+  // ── Agreements, documents, the monthly class and a certificate ──
+  for (const audience of ['STUDENT', 'TEACHER', 'STAFF'] as const) {
+    const agreement = await db.agreement.findFirstOrThrow({ where: { audience }, orderBy: { version: 'desc' } });
+    const signers = audience === 'STUDENT' ? students.slice(1, 8).map((s) => s.userId) : audience === 'TEACHER' ? [teacher2.id] : [accountant.id];
+    for (const u of await db.user.findMany({ where: { id: { in: signers } } })) await db.agreementSignature.create({ data: { agreementId: agreement.id, userId: u.id, fullName: u.fullName } });
+  }
+  for (const [kind, title, forStaff, lines] of [
+    ['PROCEDURE', 'Demo procedure: receiving a new student', true, ['1. Check the documents in the platform.', '2. Accept or reject each document.', '3. Approve the application and tell the student how to pay.']],
+    ['POLICY', 'Demo policy: use of the computer room', true, ['Invented text that shows how a policy looks in the documents area.']],
+    ['TEMPLATE', 'Demo template: letter to a parent', false, ['Dear parent,', '[Write the message here.]', 'Yours faithfully,']],
+  ] as const) {
+    const bytes = await pdf(title, [...lines]);
+    const doc = await db.officeDocument.create({ data: { kind, title, forStaff, description: 'Invented for the demo', fileName: `${title.toLowerCase().replace(/\W+/g, '-')}.pdf`, mime: 'application/pdf', size: bytes.length, storageKey: await put(storage, 'office', bytes), sha256: sha256(bytes), uploadedById: admin.id } });
+    if (!forStaff) await db.officeDocumentShare.create({ data: { documentId: doc.id, userId: teacher.id, sharedById: admin.id } });
+  }
+  const meeting = { schoolId: own.id, title: 'Monthly class at the office', place: 'LearnHub office, Kicukiro', createdById: head.id };
+  const saturday = (from: string) => { let d = from; while (new Date(`${d}T00:00:00Z`).getUTCDay() !== 6) d = addDays(d, 1); return d; };
+  const past = saturday(addDays(today, -20));
+  const held = await db.officeClass.create({ data: { ...meeting, startsAt: kigaliTime(past, 540), endsAt: kigaliTime(past, 840) } });
+  await db.officeAttendance.createMany({ data: students.slice(0, 12).map((s, i) => ({ officeClassId: held.id, studentId: s.id, recordedById: affairs.id, status: i % 6 === 5 ? ('ABSENT' as const) : ('PRESENT' as const) })) });
+  await db.officeClass.createMany({ data: monthlyDates(saturday(addDays(today, 8)), 3).map((d) => ({ ...meeting, startsAt: kigaliTime(d, 540), endsAt: kigaliTime(d, 840) })) });
+  const first = await db.student.findUniqueOrThrow({ where: { id: students[0]!.id } });
+  await db.certificate.create({ data: { number: 'CERT-DEMO-00001', studentId: first.id, kind: 'YEAR', issuedById: affairs.id, data: { kind: 'YEAR', student: 'Demo Student 01', registrationNumber: first.registrationNumber, school: own.name, course: mcb.name, subjects: [], period: 'demo', started: null, completed: 'an invented date', average: null, lessons: 0, tests: 1, headName: 'Demo Head Teacher' } } });
+
   console.log(`Demo data is loaded: 2 schools, ${students.length + 1} students, 9 staff.${password ? '' : ' Accounts have random passwords; use the demo role switcher.'}`);
 }
 
@@ -205,11 +244,36 @@ async function put(storage: Storage, folder: string, bytes: Buffer): Promise<str
   return key;
 }
 
+/** An invented head and shoulders, so that no real face is in the demo. */
+async function silhouette(i: number): Promise<Buffer> {
+  const [r, g, b] = [[0, 31, 84], [0, 95, 204], [201, 95, 0], [91, 100, 117]][i % 4]!;
+  const inside = 'lt(hypot(X-150,Y-140),62)+lt(hypot((X-150)/1.1,Y-385),150)';
+  return frame(['-f', 'lavfi', '-i', 'color=c=0xE8ECF5:s=300x360,format=rgb24', '-vf', `geq=r='if(${inside},${r},232)':g='if(${inside},${g},236)':b='if(${inside},${b},245)'`, '-frames:v', '1']);
+}
+
+async function frame(args: string[]): Promise<Buffer> {
+  const file = join(tmpdir(), `learnhub-${randomUUID()}.png`);
+  execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', ...args, file]);
+  const bytes = await readFile(file);
+  await rm(file);
+  return bytes;
+}
+
+/** Twenty seconds in LearnHub colours, with the title where a Times New Roman font file is at hand. */
+async function demoVideo(storage: Storage, title: string): Promise<string> {
+  const key = `video-source/${randomUUID()}`;
+  await mkdir(dirname(storage.path(key)), { recursive: true });
+  const font = ['C:/Windows/Fonts/timesbd.ttf', '/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf'].find((f) => existsSync(f));
+  const text = font ? `,drawtext=fontfile='${font.replace(':', '\\:')}':text='${title.replace(/[^\w ]/g, '')}':fontcolor=white:fontsize=68:x=(w-tw)/2:y=(h-th)/2` : '';
+  execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `gradients=s=1280x720:r=24:d=20:c0=0x001F54:c1=0x0B3B8C:c2=0x001F54:c3=0xC95F00:n=4:speed=0.02${text}`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-f', 'mp4', storage.path(key)]);
+  return key;
+}
+
 function pdf(title: string, lines: string[]): Promise<Buffer> {
   const doc = new PDFDocument({ size: 'A4', margin: 60 });
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
-  doc.fontSize(22).fillColor('#001F54').text(title).moveDown().fontSize(13).fillColor('black');
+  doc.font(TIMES_BOLD).fontSize(24).fillColor('#001F54').text(title).moveDown().font(TIMES).fontSize(14).fillColor('black');
   for (const line of lines) doc.text(line).moveDown(0.6);
   return new Promise((resolve) => {
     doc.on('end', () => resolve(Buffer.concat(chunks)));

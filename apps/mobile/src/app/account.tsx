@@ -1,8 +1,38 @@
-import { useState } from 'react';
-import { api, fmtDateTime, useGet } from '../api';
+import * as DocumentPicker from 'expo-document-picker';
+import { useEffect, useState } from 'react';
+import { Image, Platform } from 'react-native';
+import { api, base64, fmtDateTime, raw, useGet } from '../api';
 import { useMe } from '../me';
 import { enablePush } from '../push';
 import { Button, Card, Facts, Field, Line, Load, Note, Screen, T } from '../ui';
+
+function Photo() {
+  const { me, reload } = useMe();
+  const [uri, setUri] = useState('');
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (!me.hasPhoto) return;
+    let gone = false;
+    void raw('GET', '/api/records/photo').then(async (r) => { const b = new Uint8Array(await r.arrayBuffer()); if (!gone) setUri(`data:${r.headers.get('content-type') ?? 'image/jpeg'};base64,${base64(b)}`); }).catch(() => {});
+    return () => { gone = true; };
+  }, [me.hasPhoto, turn]);
+  return (
+    <Card title="Your photo">
+      {uri !== '' && <Image source={{ uri }} alt={`Photo of ${me.fullName}`} style={{ width: 120, height: 150, borderRadius: 10 }} resizeMode="cover" />}
+      <T>Add a clear photo of your face, like on an ID card. It is printed on your registration form and your school report.</T>
+      <Button label={me.hasPhoto ? 'Change photo' : 'Add photo'} onPress={async () => {
+        const r = await DocumentPicker.getDocumentAsync({ type: ['image/png', 'image/jpeg'] });
+        const file = r.canceled ? undefined : r.assets[0];
+        if (!file) return;
+        const f = new FormData();
+        f.append('file', (Platform.OS === 'web' ? file.file : { uri: file.uri, name: file.name, type: file.mimeType }) as any);
+        await api('POST', '/records/photo', f);
+        await reload();
+        setTurn((n) => n + 1);
+      }} />
+    </Card>
+  );
+}
 
 const PUSH = { on: 'Notifications are on.', refused: 'Allow notifications for LearnHub in your phone settings.', unavailable: 'Notifications are not set up in this version of the app. You still receive emails.' };
 
@@ -15,7 +45,8 @@ export default function Account() {
   const [push, setPush] = useState('');
   return (
     <Screen>
-      <Card title="About you"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone ?? 'Not given'], ['School', me.school?.name], ['Registration number', me.student?.registrationNumber ?? 'Not given yet']]} /><T kind="soft">To correct your name or phone, write to your school.</T></Card>
+      <Card title="About you"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone ?? 'Not given'], ['School', me.school?.name], ['Student ID', me.student?.registrationNumber ?? 'Not given yet']]} /><T kind="soft">To correct your name or phone, write to your school.</T></Card>
+      <Photo />
       <Card title="Notifications"><T>Get class reminders and results on this phone.</T><Button label="Turn on notifications" onPress={async () => setPush(PUSH[await enablePush()])} />{push !== '' && <Note>{push}</Note>}</Card>
       <Card title="Change password">
         <Field label="Password now" secureTextEntry autoComplete="current-password" value={current} onChangeText={setCurrent} />

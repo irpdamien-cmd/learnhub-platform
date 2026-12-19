@@ -98,7 +98,7 @@ const WORDS: Record<string, string> = {
   MAIN_ADMIN: 'Main Administrator', HEAD_OF_SCHOOL: 'Head teacher', ACCOUNTANT: 'Accountant', STUDENT_AFFAIRS: 'Student Affairs', TEACHER: 'Teacher', STUDENT: 'Student',
   DOCUMENTS_REQUESTED: 'More documents needed', AWAITING_PAYMENT: 'Waiting for payment', PENDING_GRADING: 'Being marked', UNDER_REVIEW: 'Under review', VOIDED: 'Cancelled after review',
   IN_PROGRESS: 'In progress', SUBMITTED: 'Waiting for review', PENDING: 'Waiting', NATIONAL_ID: 'National ID', O_LEVEL_RESULT: 'O-Level results', A_LEVEL_RESULT: 'A-Level results', PASSPORT_PHOTO: 'Passport photo',
-  PREVIOUS_ACADEMIC: 'Other school document', HOME_OUTREACH: 'Home outreach', MOMO: 'Mobile Money', EXAM_PREP: 'Exam preparation', MOCK_NATIONAL: 'Mock national exam', A_LEVEL: 'A-Level', O_LEVEL: 'O-Level', TVET: 'TVET',
+  PREVIOUS_ACADEMIC: 'Other school document', HOME_OUTREACH: 'Home outreach', EKASH: 'eKash', MOMO: 'Mobile Money', PROCEDURE: 'Procedure manual', EXAM_PREP: 'Exam preparation', MOCK_NATIONAL: 'Mock national exam', A_LEVEL: 'A-Level', O_LEVEL: 'O-Level', TVET: 'TVET',
   OWN: 'LearnHub school', PARTNER: 'Partner school', ONCE: 'Once', PER_TERM: 'Every term', LEFT_FRAME: 'Left the camera view', LEFT_PAGE: 'Left the exam page', POSSIBLE_ASSISTANCE: 'More than one person seen', AFTER_CLOSE: 'After closing',
 };
 export const word = (key: string | null | undefined) => (key ? (WORDS[key] ?? (key.charAt(0) + key.slice(1).toLowerCase()).replace(/_/g, ' ')) : '');

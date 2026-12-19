@@ -1,3 +1,4 @@
+import { loadAgreements } from './agreements.js';
 import type { Db } from './common.js';
 
 /** LearnHub's catalogue, taken from its own documents and the NESA/DG/423/2026 registration list. */
@@ -46,4 +47,5 @@ export async function loadCatalogue(db: Db): Promise<void> {
     await db.combination.create({ data: { ...c, months: 12, open: true, subjects: { create: subjects.map((s) => ({ subjectId: ids.get(s)! })) } } });
   }
   await db.school.upsert({ where: { code: 'LEARNHUB' }, create: { code: 'LEARNHUB', name: 'LearnHub', kind: 'OWN', district: 'Kicukiro' }, update: {} });
+  await loadAgreements(db);
 }

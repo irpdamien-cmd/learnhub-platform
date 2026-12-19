@@ -31,6 +31,7 @@ test('Staff are sent to the website', async ({ page }) => {
 test('A student sees the home page and the timetable', async ({ page }) => {
   const errors = await signIn(page);
   await expect(page.getByText('LH/').first()).toBeVisible();
+  await expect(page.getByText('Your video lessons')).toBeVisible();
   await expect(page.getByText('Next classes')).toBeVisible();
   await shot(page, 'home');
   await tab(page, 'Timetable');
@@ -66,11 +67,22 @@ test('A student reads notes and keeps them on the phone', async ({ page, context
   expect(errors).toEqual([]);
 });
 
+test('A student signs the agreement on the phone', async ({ page }) => {
+  const errors = await signIn(page, 'student09@demo.learnhub.test');
+  await page.getByRole('button', { name: 'Read and sign' }).click();
+  await page.getByRole('checkbox', { name: /have read this agreement/ }).click();
+  await page.getByRole('button', { name: 'I agree' }).click();
+  await expect(page.getByText(/Signed by/)).toBeVisible();
+  await shot(page, 'agreement');
+  expect(errors).toEqual([]);
+});
+
 test('A student opens a video lesson and cannot find a download', async ({ page }) => {
   await signIn(page);
   await tab(page, 'Lessons');
+  await expect(page.getByRole('link', { name: /Arithmetic sequences/ })).toBeVisible();
   const asked = page.waitForResponse((r) => r.url().includes('/open') && r.ok());
-  await page.getByRole('link', { name: /Sample video/ }).click();
+  await page.getByRole('link', { name: /Sample video/ }).last().click(); // the home page behind it has the same card
   expect((await (await asked).json()).kind).toBe('VIDEO');
   await expect(page.locator('video')).toBeVisible();
   await expect(page.getByRole('button', { name: /Keep on this phone|Download/ })).toHaveCount(0);
@@ -100,6 +112,7 @@ test('A student sees fees and reports a payment', async ({ page }) => {
   await shot(page, 'more');
   await page.getByRole('button', { name: 'My fees' }).click();
   await expect(page.getByText('The name you must see')).toBeVisible();
+  await expect(page.getByText(/LH\/\d{4}\/\d{4}/).filter({ visible: true }).first()).toBeVisible();
   await page.getByLabel('Amount in RWF').fill('5000');
   await page.getByLabel('Transaction reference').fill('APP0001');
   await page.getByRole('button', { name: 'Send payment details' }).click();
@@ -120,6 +133,7 @@ test('Reports, messages and account open, and signing out closes the app', async
   };
   await open('Reports and attendance', 'Attendance');
   await open(/^Messages/, /New|You have no messages/);
+  await open('My papers', 'Registration form');
   await open('My account', 'This phone');
   await tab(page, 'More');
   await page.getByRole('button', { name: 'Sign out' }).click();

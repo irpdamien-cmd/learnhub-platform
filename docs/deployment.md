@@ -43,7 +43,7 @@ docker compose run --rm api node dist/seed.js admin EMAIL "FULL NAME"
 ```
 
 6. On the website, choose "I forgot my password" with that email. At the first sign-in, set up the code app.
-7. In **Settings**, check the Mobile Money number, the instalments, the documents and the video server. Add the school year, then the schools and staff.
+7. In **Settings**, set where students pay (bank, account, name and the code they press; or the PAYMENT_ lines in `.env` before the first start), the instalments, the documents and the video server. Add the school year, then the schools and staff.
 
 For Gmail, SMTP needs an app password, and Gmail limits the number of messages per day. A school with hundreds of students needs a mail service made for this.
 

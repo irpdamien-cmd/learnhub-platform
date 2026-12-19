@@ -1,7 +1,7 @@
 {
  "area": "Backend workflows and permissions",
- "ranAt": "2026-12-19T08:02:31.171Z",
- "passed": 35,
+ "ranAt": "2026-12-19T09:17:38.150Z",
+ "passed": 42,
  "failed": 0,
  "cases": [
   {
@@ -130,6 +130,34 @@
   },
   {
    "name": "a suspended student loses access at once",
+   "ok": true
+  },
+  {
+   "name": "students pay into the account in the settings, with their student ID as reference",
+   "ok": true
+  },
+  {
+   "name": "a student adds a photo, and only the right staff can download the registration form",
+   "ok": true
+  },
+  {
+   "name": "an agreement is signed once, and a new version must be signed again",
+   "ok": true
+  },
+  {
+   "name": "office documents are for staff, and reach a teacher or student only when shared",
+   "ok": true
+  },
+  {
+   "name": "everyone has a weekly report, and a student report is private",
+   "ok": true
+  },
+  {
+   "name": "a certificate needs full payment, and only Student Affairs downloads it",
+   "ok": true
+  },
+  {
+   "name": "monthly classes keep their weekday, and attendance is taken on the day",
    "ok": true
   },
   {

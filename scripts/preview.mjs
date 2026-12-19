@@ -41,7 +41,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(3601, '127.0.0.1', r));
 const db = new pg.Client({ connectionString: stack.env.DATABASE_URL });
 await db.connect();
-for (let i = 0; i < 120 && !(await db.query(`SELECT 1 FROM "MaterialVersion" WHERE "videoState" = 'READY'`)).rowCount; i++) await new Promise((r) => setTimeout(r, 1000));
+for (let i = 0; i < 300 && (await db.query(`SELECT 1 FROM "MaterialVersion" WHERE "videoState" IN ('QUEUED', 'PROCESSING')`)).rowCount; i++) await new Promise((r) => setTimeout(r, 1000));
 await db.end();
 const browser = await chromium.launch({ channel: 'msedge' });
 try {
@@ -114,7 +114,7 @@ try {
   await shot('home', 'Home');
   await tab('Lessons');
   const notes = page.getByRole('link', { name: /Arithmetic sequences/ });
-  const video = page.getByRole('link', { name: /Sample video/ });
+  const video = page.getByRole('link', { name: /Sample video/ }).last();
   await notes.first().waitFor();
   await shot('lessons', 'Lessons', { notes, video });
   await notes.first().click();
@@ -122,7 +122,7 @@ try {
   await page.waitForTimeout(1500);
   await shot('notes', 'Reading notes', { lessons: page.getByRole('button', { name: /back/i }) });
   await page.goBack();
-  await video.first().click();
+  await video.click();
   await page.locator('video').waitFor();
   await page.waitForTimeout(2500);
   await shot('video', 'Video lesson', { lessons: page.getByRole('button', { name: /back/i }) });
@@ -149,8 +149,8 @@ try {
   await shot('timetable', 'Timetable');
   await tab('More');
   await button('My fees').waitFor();
-  await shot('more', 'More', { fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), account: button('My account'), login: button('Sign out') });
-  for (const [path, title, name, text] of [['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
+  await shot('more', 'More', { fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), papers: button('My papers'), account: button('My account'), login: button('Sign out') });
+  for (const [path, title, name, text] of [['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['papers', 'My papers', 'My papers', 'Registration form'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
     await button(name).click();
     await page.getByText(text).filter({ visible: true }).first().waitFor();
     await shot(path, title, { more: page.getByRole('button', { name: /back/i }) });

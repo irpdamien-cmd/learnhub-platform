@@ -3,11 +3,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { addDays, api, fmtDate, fmtDateTime, money, today, useGet, word } from '@/lib/api';
 import { Act, Bars, Facts, Form, Load, Page, Panel, Pop, Table, Tabs, Tag } from '../ui';
+import { Papers, Search } from './records';
 import { useMe } from './shell';
-
-function Search({ onSearch, label }: { onSearch: (q: string) => void; label: string }) {
-  return <form className="row" role="search" onSubmit={(e) => { e.preventDefault(); onSearch(String(new FormData(e.currentTarget).get('q') ?? '')); }}><input name="q" type="search" aria-label={label} placeholder={label} className="!w-72" /><button className="btn quiet">Search</button></form>;
-}
 
 // ── Applications ──
 
@@ -33,7 +30,7 @@ export function ApplicationDetail({ id }: { id: string }) {
   const [doc, setDoc] = useState<any>(null);
   const decide = async (body: object) => { await api('POST', `/applications/${id}/decide`, body); await q.reload(); };
   return (
-    <Page title={q.data ? `${q.data.reference}: ${q.data.user.fullName}` : 'Application'} actions={<Link className="btn quiet" href="/portal/applications">All applications</Link>}>
+    <Page title={q.data ? `${q.data.reference}: ${q.data.user.fullName}` : 'Application'} actions={<>{q.data && <a className="btn" href={`/api/records/applications/${id}/registration-form`}>Download registration form</a>}<Link className="btn quiet" href="/portal/applications">All applications</Link></>}>
       <Load q={q}>{(a) => (
         <>
           <Panel title="Request" actions={<Tag is={a.status} />}><Facts items={[['School', a.school.name], ['Course', `${a.combination.code}: ${a.combination.name}`], ['Study', word(a.programme)], ['Sent', fmtDateTime(a.submittedAt)], ['Email', a.user.email], ['Registration number', a.user.student?.registrationNumber ?? 'Not issued']]} />{a.decisionNote && <p className="note">{a.decisionNote}</p>}</Panel>
@@ -79,7 +76,8 @@ export function Students() {
       <Tabs label="Show" value={only} onChange={setOnly} items={[['', 'All students'], ['1', 'Without a class']]} />
       <Panel><Load q={q}>{(rows) => <Table caption="Students" head={['Name', 'Number', 'School', 'Course', 'Class', 'Status', '']} empty="No student found." rows={rows.map((s) => [
         s.user.fullName, s.registrationNumber ?? 'Not issued', s.school.name, s.combination.code, s.class?.name ?? 'None', <Tag key="t" is={s.status} />,
-        <div key="a" className="row">
+        <div key="a" className="row min-w-52">
+          {can('students.records') && <Pop kind="quiet" label="Papers" title={`Papers of ${s.user.fullName}`}>{() => <Papers s={s} />}</Pop>}
           {can('finance.view') && <Link href={`/portal/accounts/${s.id}`}>Account</Link>}
           {can('students.manage') && s.registrationNumber && <Pop kind="quiet" label="Change" title={s.user.fullName}>{(close) => (
             <Form button="Save" initial={{ classId: s.class?.id, status: s.status }} fields={[
@@ -117,7 +115,7 @@ export function Payments() {
   const [status, setStatus] = useState('PENDING');
   const q = useGet<any[]>(`/finance/claims?status=${status}`);
   return (
-    <Page title="Payments" intro="Find each payment in the Mobile Money or bank records before you confirm it.">
+    <Page title="Payments" intro="Find each payment in the bank records before you confirm it.">
       <Tabs label="Status" value={status} onChange={setStatus} items={[['PENDING', 'Waiting'], ['VERIFIED', 'Confirmed'], ['REJECTED', 'Not confirmed']]} />
       <Panel><Load q={q}>{(rows) => <Table caption="Payments" head={['Paid on', 'Student', 'Amount', 'By', 'Reference', 'Proof', '']} empty={status === 'PENDING' ? 'No payment is waiting.' : 'Nothing here.'} rows={rows.map((c) => [
         fmtDate(c.paidAt), <Link key="s" href={`/portal/accounts/${c.student.id}`}>{c.student.user.fullName}</Link>, <strong key="m">{money(c.amount)}</strong>, word(c.channel), c.reference,
@@ -154,7 +152,7 @@ export function AccountDetail({ id }: { id: string }) {
       <Load q={q}>{(a) => (
         <>
           <Panel actions={<div className="row">
-            {may('finance.record') && <Pop label="Record a payment">{(close) => <Form button="Record payment" done="Recorded. Another person must confirm it." initial={{ channel: 'CASH', paidAt: today() }} fields={[{ name: 'amount', label: 'Amount in RWF', type: 'number', min: 1 }, { name: 'channel', label: 'Paid by', type: 'select', options: ['MOMO', 'BANK', 'CASH'].map((x) => [x, word(x)]) }, { name: 'reference', label: 'Reference' }, { name: 'paidAt', label: 'Date paid', type: 'date', max: today() }]} run={async (v) => { await api('POST', `/finance/students/${id}/payments`, v); await q.reload(); close(); }} />}</Pop>}
+            {may('finance.record') && <Pop label="Record a payment">{(close) => <Form button="Record payment" done="Recorded. Another person must confirm it." initial={{ channel: 'CASH', paidAt: today() }} fields={[{ name: 'amount', label: 'Amount in RWF', type: 'number', min: 1 }, { name: 'channel', label: 'Paid by', type: 'select', options: ['EKASH', 'MOMO', 'BANK', 'CASH'].map((x) => [x, word(x)]) }, { name: 'reference', label: 'Reference' }, { name: 'paidAt', label: 'Date paid', type: 'date', max: today() }]} run={async (v) => { await api('POST', `/finance/students/${id}/payments`, v); await q.reload(); close(); }} />}</Pop>}
             {may('finance.request_adjustment') && <Pop kind="quiet" label="Ask for a discount or refund">{(close) => <Form button="Send request" done="Sent to the Main Administrator" fields={[{ name: 'kind', label: 'Type', type: 'select', options: [['DISCOUNT', 'Discount'], ['REFUND', 'Refund']] }, { name: 'amount', label: 'Amount in RWF', type: 'number', min: 1 }, { name: 'reason', label: 'Reason', type: 'textarea' }]} run={async (v) => { await api('POST', '/finance/adjustments', { ...v, studentId: id }); close(); }} />}</Pop>}
           </div>} title="Balance">
             <p className="big-number">{money(a.summary.balance)}</p>

@@ -32,8 +32,21 @@ export const TEMPLATES: Record<string, { subject: string; body: string }> = {
   'assessment.published': { subject: 'New assessment: {title}', body: 'Dear {name},\n\n"{title}" in {subject} opens on {opens} and closes on {closes}.' },
   'assessment.closing': { subject: '{title} closes soon', body: 'Dear {name},\n\n"{title}" closes on {closes} and you have not submitted it yet.' },
   'assessment.result': { subject: 'Result ready: {title}', body: 'Dear {name},\n\nYour result for "{title}" is ready. Sign in to see it.' },
+  'certificate.ready': { subject: 'Your certificate is ready', body: 'Dear {name},\n\nCongratulations. Your certificate for {course} is ready. Sign in to see it. Student Affairs gives you the printed copy.' },
+  'document.shared': { subject: 'A document was shared with you: {title}', body: 'Dear {name},\n\n"{title}" was shared with you. You find it under Documents in your LearnHub account.' },
+  'weekly.ready': { subject: 'Your weekly report is ready', body: 'Dear {name},\n\nYour report for the week of {week} is ready. Sign in to read or download it under Weekly reports.' },
+  'office.planned': { subject: '{title}: class at the office', body: 'Dear {name},\n\nA class with the teachers and school leaders is planned at the office.\nPlace: {place}\n{dates}' },
+  'office.reminder': { subject: '{title} on {date}', body: 'Dear {name},\n\nPlease remember the class at the office.\nDate: {date}. Time: {time}.\nPlace: {place}' },
+  'office.cancelled': { subject: '{title} on {date} is cancelled', body: 'Dear {name},\n\nThe class at the office on {date} is cancelled.\n{note}' },
   'report.ready': { subject: 'Your academic report is ready', body: 'Dear {name},\n\nYour {kind} report is ready to download from your LearnHub account.' },
 };
+
+/** The same words as the plain text, set in Times New Roman with LearnHub's colours. */
+export function mailHtml(subject: string, body: string): string {
+  const safe = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  const words = safe(body).replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" style="color:#005fcc">${url}</a>`).replace(/\n/g, '<br>');
+  return `<!doctype html><html lang="en"><body style="margin:0;background:#f3f5fa"><div style="max-width:560px;margin:0 auto;padding:24px 16px;font:17px/1.5 'Times New Roman',Times,serif;color:#111827"><div style="background:#001f54;border-bottom:4px solid #ff7a00;color:#fff;padding:14px 20px;font-size:21px;font-weight:bold">LearnHub</div><div style="background:#fff;padding:22px 20px"><h1 style="margin:0 0 14px;font-size:21px;color:#001f54">${safe(subject)}</h1>${words}</div></div></body></html>`;
+}
 
 const fill = (template: string, vars: Record<string, string>) => template.replace(/\{(\w+)\}/g, (whole, key: string) => vars[key] ?? whole);
 
@@ -123,7 +136,7 @@ export class Notifier {
 
   private async email(to: string, subject: string, body: string, replyTo?: string): Promise<void> {
     if (this.mail) {
-      await this.mail.sendMail({ from: config.MAIL_FROM, to, subject, text: body, ...(replyTo ? { replyTo } : {}) });
+      await this.mail.sendMail({ from: config.MAIL_FROM, to, subject, text: body, html: mailHtml(subject, body), ...(replyTo ? { replyTo } : {}) });
       return;
     }
     const dir = resolve(ROOT, config.MAIL_DIR);

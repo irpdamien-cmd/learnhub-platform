@@ -42,7 +42,7 @@ export class DashboardController {
       }),
     ]);
     return {
-      student: { status: student.status, registrationNumber: student.registrationNumber, class: student.class?.name ?? null, combination: student.combination.name },
+      student: { status: student.status, registrationNumber: student.registrationNumber, class: student.class?.name ?? null, combination: student.combination.name, code: student.combination.code },
       account, lessons, assessments, results,
       attendance: Object.fromEntries(marks.map((m) => [m.status, m._count])),
       progress: student.combination.subjects.map(({ subject }) => ({ ...subject, total: materials.find((m) => m.subjectId === subject.id)?._count ?? 0, done: finished.filter((f) => f.material.subjectId === subject.id).length })),

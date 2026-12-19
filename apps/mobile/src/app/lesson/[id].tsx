@@ -1,31 +1,26 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as ScreenCapture from 'expo-screen-capture';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { Image, Platform, useWindowDimensions, View } from 'react-native';
-import { api, type ApiError, raw, SERVER, useGet } from '../../api';
+import { api, type ApiError, base64, raw, SERVER, useGet, word } from '../../api';
 import { keepNote, readNote, removeNote } from '../../offline';
 import { PdfView } from '../../pdf';
-import { Button, Load, Note, Screen, T } from '../../ui';
-
-function base64(bytes: Uint8Array): string {
-  let text = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(text);
-}
+import { Button, Card, Load, Note, Screen, T } from '../../ui';
 
 export default function Lesson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const list = useGet<any[]>('/library', true);
   return <Load q={list}>{(rows) => {
     const item = rows.find((r) => r.id === id);
-    return !item ? <Screen><Note kind="wait">This lesson is no longer available.</Note></Screen> : item.kind === 'VIDEO' ? <Video item={item} /> : <Notes item={item} reload={list.reload} />;
+    return !item ? <Screen><Note kind="wait">This lesson is no longer available.</Note></Screen> : item.kind === 'VIDEO' ? <Video item={item} papers={rows.filter((r) => r.chapter.id === item.chapter.id && r.kind !== 'VIDEO')} /> : <Notes item={item} reload={list.reload} />;
   }}</Load>;
 }
 
-function Video({ item }: { item: any }) {
+function Video({ item, papers }: { item: any; papers: any[] }) {
+  const router = useRouter();
   const open = useGet(`/library/${item.id}/open`);
-  return <Screen title={item.title}><T kind="soft">{item.objective}</T><Load q={open}>{(o) => <Player url={o.url.startsWith('/') ? `${SERVER}${o.url}` : o.url} item={item} />}</Load></Screen>;
+  return <Screen title={item.title}><T kind="soft">{item.objective}</T><Load q={open}>{(o) => <Player url={o.url.startsWith('/') ? `${SERVER}${o.url}` : o.url} item={item} />}</Load>{papers.length > 0 && <Card title="Notes and materials for this video">{papers.map((p) => <Button key={p.id} quiet label={`${p.title}, ${word(p.kind).toLowerCase()}`} onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: p.id } })} />)}</Card>}</Screen>;
 }
 
 function Player({ url, item }: { url: string; item: any }) {

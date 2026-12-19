@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { Db } from './common.js';
+import { config } from './config.js';
 import { onShared, share } from './shared.js';
 
 const percent = z.number().min(0).max(100);
@@ -15,9 +16,10 @@ export const SETTINGS = {
   'institution.phones': z.array(z.string()).default(['+250785190422', '+250784231070']),
   'institution.address': z.string().default('Kicukiro, Kigali, Rwanda'),
 
-  'payment.momo': z
-    .object({ number: z.string(), payee: z.string() })
-    .default({ number: '+250791391088', payee: 'Pierre Damien IRAGUHA' }),
+  /** Students dial the code on MTN or Airtel Money, and eKash carries the money to this bank account. */
+  'payment.ekash': z
+    .object({ bank: z.string().trim().max(60), account: z.string().trim().max(40), payee: z.string().trim().max(120), code: z.string().trim().regex(/^\*[0-9*]+#$/, 'For example *182*1*2#') })
+    .default({ bank: config.PAYMENT_BANK, account: config.PAYMENT_ACCOUNT, payee: config.PAYMENT_NAME, code: '*182*1*2#' }),
   /** Share of all fees charged so far in the term, due a number of days after billing or part-way through the term. */
   'payment.plan': z
     .array(z.object({ label: z.string().min(1), cumulativePercent: z.number().gt(0).max(100), daysAfterBilling: z.number().int().min(0).nullable(), termPercent: percent.nullable() }))

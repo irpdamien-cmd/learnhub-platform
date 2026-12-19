@@ -2,40 +2,54 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
+import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
 import { api, type Query, useGet, word } from '@/lib/api';
 import { ThemeButton } from '../theme';
 import { Load } from '../ui';
 
 export interface Me {
-  id: string; email: string; fullName: string; phone: string | null; role: string; mfaEnabled: boolean; permissions: string[];
+  id: string; email: string; fullName: string; phone: string | null; role: string; mfaEnabled: boolean; permissions: string[]; hasPhoto: boolean; agreementDue: boolean; sharedDocuments: number;
   school: { id: string; name: string; kind: string } | null; student: { id: string; status: string; registrationNumber: string | null } | null; application: { id: string; status: string } | null;
 }
 const MeContext = createContext<{ me: Me; reload: () => Promise<void> } | null>(null);
 export const useMe = () => useContext(MeContext)!;
 
 /** Each link shows only to people whose account may use the page. The API checks again on every request. */
-const NAV: [path: string, label: string, show: (m: Me) => boolean][] = [
+type Item = [path: string, label: string, show: (m: Me) => boolean];
+const GROUPS: [title: string, items: Item[]][] = [['', [
   ['', 'Home', () => true],
   ['application', 'My application', (m) => !!m.application && m.student?.status !== 'ACTIVE'],
   ['library', 'Lessons', (m) => m.student?.status === 'ACTIVE'],
   ['tests', 'Tests and exams', (m) => m.student?.status === 'ACTIVE'],
   ['fees', 'My fees', (m) => !!m.student],
   ['my-reports', 'My reports', (m) => m.student?.status === 'ACTIVE'],
+  ['my-certificate', 'My certificate', (m) => m.student?.status === 'ACTIVE' || m.student?.status === 'COMPLETED'],
+]], ['Students', [
   ['applications', 'Applications', (m) => m.permissions.includes('applications.review')],
   ['students', 'Students', (m) => m.permissions.includes('students.view')],
+  ['certificates', 'Certificates', (m) => m.permissions.includes('certificates.manage')],
+  ['agreements', 'Signed agreements', (m) => m.permissions.includes('students.records')],
+  ['enquiries', 'Enquiries', (m) => m.role === 'MAIN_ADMIN' || (m.permissions.includes('applications.review') && m.school?.kind === 'OWN')],
+]], ['Money', [
   ['payments', 'Payments', (m) => m.permissions.includes('finance.view')],
   ['accounts', 'Student accounts', (m) => m.permissions.includes('finance.view')],
   ['finance', 'Money overview', (m) => m.permissions.includes('finance.totals')],
   ['corrections', 'Corrections', (m) => m.permissions.includes('finance.request_adjustment')],
-  ['materials', 'Lesson materials', (m) => m.permissions.includes('content.create') || m.permissions.includes('content.approve')],
+]], ['Teaching', [
+  ['materials', 'Videos and materials', (m) => m.permissions.includes('content.create') || m.permissions.includes('content.approve')],
   ['questions', 'Question bank', (m) => m.permissions.includes('assessments.create')],
   ['assessments', 'Tests and marks', (m) => m.permissions.includes('assessments.create') || m.permissions.includes('marks.view')],
+  ['marks', 'School report marks', (m) => m.permissions.includes('marks.view') || m.permissions.includes('reports.prepare')],
+  ['reports', 'Academic reports', (m) => m.permissions.includes('reports.prepare')],
   ['exam-reviews', 'Exam reviews', (m) => m.permissions.includes('integrity.review')],
   ['timetable', 'Timetable', (m) => m.student?.status === 'ACTIVE' || m.permissions.includes('attendance.view') || m.permissions.includes('timetable.manage')],
+  ['office-classes', 'Monthly class', (m) => m.student?.status === 'ACTIVE' || m.permissions.includes('attendance.view') || m.permissions.includes('calendar.manage')],
   ['classes', 'Classes and teachers', (m) => m.permissions.includes('classes.manage')],
-  ['reports', 'Academic reports', (m) => m.permissions.includes('reports.prepare')],
-  ['enquiries', 'Enquiries', (m) => m.role === 'MAIN_ADMIN' || (m.permissions.includes('applications.review') && m.school?.kind === 'OWN')],
+]], ['Papers', [
+  ['weekly', 'Weekly report', (m) => m.role !== 'STUDENT' || m.student?.status === 'ACTIVE'],
+  ['documents', 'Documents', (m) => m.permissions.includes('documents.view') || m.permissions.includes('documents.manage') || m.sharedDocuments > 0],
+  ['agreement', 'My agreement', () => true],
+]], ['Administration', [
   ['schools', 'Schools', (m) => m.permissions.includes('schools.manage')],
   ['staff', 'Staff accounts', (m) => m.permissions.includes('users.manage')],
   ['catalogue', 'Courses and calendar', (m) => m.permissions.includes('catalogue.manage')],
@@ -43,7 +57,7 @@ const NAV: [path: string, label: string, show: (m: Me) => boolean][] = [
   ['settings', 'Settings', (m) => m.permissions.includes('settings.manage')],
   ['history', 'Change history', (m) => m.permissions.includes('audit.view')],
   ['system', 'System and tests', (m) => m.permissions.includes('system.view')],
-];
+]]];
 
 export function Shell({ children }: { children: ReactNode }) {
   const q = useGet<Me>('/auth/me');
@@ -72,17 +86,23 @@ function Frame({ me, q, children }: { me: Me; q: Query<Me>; children: ReactNode 
           <Link className="btn quiet" href="/portal/messages">Messages{unread > 0 && <span className="count" aria-label={`${unread} new`}>{unread}</span>}</Link>
         </header>
         <nav id="nav" className={`shell-nav ${open ? 'open' : ''}`} aria-label="Portal">
-          {NAV.filter(([, , show]) => show(me)).map(([p, label]) => {
-            const href = p ? `/portal/${p}` : '/portal';
-            const here = p ? path === href || path.startsWith(`${href}/`) : path === href;
-            return <Link key={p} href={href} aria-current={here ? 'page' : undefined}>{label}</Link>;
+          {GROUPS.map(([title, items]) => {
+            const mine = items.filter(([, , show]) => show(me));
+            return mine.length > 0 && <Fragment key={title}>{title && (title !== 'Teaching' || me.role !== 'STUDENT') && <h2>{title}</h2>}{mine.map(([p, label]) => {
+              const href = p ? `/portal/${p}` : '/portal';
+              const here = p ? path === href || path.startsWith(`${href}/`) : path === href;
+              return <Link key={p} href={href} aria-current={here ? 'page' : undefined}>{label}</Link>;
+            })}</Fragment>;
           })}
           <hr />
           <Link href="/portal/account" aria-current={path === '/portal/account' ? 'page' : undefined}>My account</Link>
           <ThemeButton />
           <button type="button" className="btn quiet" onClick={async () => { await api('POST', '/auth/logout', {}).catch(() => {}); location.href = '/login'; }}>Sign out</button>
         </nav>
-        <main id="main">{children}</main>
+        <main id="main">
+          {me.agreementDue && path !== '/portal/agreement' && <div className="due"><p>Please read and sign your LearnHub agreement.</p><Link className="btn" href="/portal/agreement">Read and sign</Link></div>}
+          {children}
+        </main>
       </div>
     </MeContext>
   );

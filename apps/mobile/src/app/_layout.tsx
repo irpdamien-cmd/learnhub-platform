@@ -1,5 +1,4 @@
-import { AtkinsonHyperlegibleNext_400Regular, AtkinsonHyperlegibleNext_700Bold } from '@expo-google-fonts/atkinson-hyperlegible-next';
-import { BricolageGrotesque_700Bold } from '@expo-google-fonts/bricolage-grotesque';
+import { Tinos_400Regular, Tinos_700Bold } from '@expo-google-fonts/tinos';
 import { useFonts } from 'expo-font';
 import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -13,7 +12,7 @@ import { FONT } from '../ui';
 void SplashScreen.preventAutoHideAsync();
 
 export default function Root() {
-  const [fonts, fontError] = useFonts({ AtkinsonHyperlegibleNext_400Regular, AtkinsonHyperlegibleNext_700Bold, BricolageGrotesque_700Bold });
+  const [fonts, fontError] = useFonts({ Tinos_400Regular, Tinos_700Bold });
   const [me, setMe] = useState<any>(undefined);
   const [offline, setOffline] = useState(false);
   const router = useRouter();
@@ -46,6 +45,8 @@ export default function Root() {
           <Stack.Screen name="live/[id]" options={{ title: 'Live class' }} />
           <Stack.Screen name="fees" options={{ title: 'My fees' }} />
           <Stack.Screen name="reports" options={{ title: 'Reports and attendance' }} />
+          <Stack.Screen name="papers" options={{ title: 'My papers' }} />
+          <Stack.Screen name="agreement" options={{ title: 'My agreement' }} />
           <Stack.Screen name="messages" options={{ title: 'Messages' }} />
           <Stack.Screen name="account" options={{ title: 'My account' }} />
         </Stack.Protected>

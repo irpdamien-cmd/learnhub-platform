@@ -8,6 +8,7 @@ import { argon2 as argon2Callback, randomBytes, timingSafeEqual } from 'node:cry
 import { promisify } from 'node:util';
 import { Secret, TOTP } from 'otpauth';
 import { z } from 'zod';
+import { currentAgreement } from './agreements.js';
 import { audit, type AuthedRequest, type CurrentUser, Db, decrypt, encrypt, newToken, parse, sha256, text, type Tx, uuid } from './common.js';
 import { config, isProduction } from './config.js';
 import type { RoleName, TokenPurpose } from './generated/prisma/enums.js';
@@ -256,11 +257,13 @@ export class AuthController {
         id: true, email: true, fullName: true, phone: true, role: true, mfaEnabled: true,
         school: { select: { id: true, name: true, kind: true } },
         student: { select: { id: true, status: true, registrationNumber: true, school: { select: { id: true, name: true, kind: true } } } },
-        application: { select: { id: true, status: true } },
+        application: { select: { id: true, status: true } }, photoKey: true, _count: { select: { sharedDocs: { where: { document: { archived: false } } } } },
       },
     });
+    const { photoKey, _count, ...rest } = user;
+    const agreement = await currentAgreement(this.db, me);
     const session = await this.db.session.findUniqueOrThrow({ where: { id: me.sessionId }, select: { mfaPassed: true } });
-    return { ...user, school: user.school ?? user.student?.school ?? null, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
+    return { ...rest, hasPhoto: photoKey !== null, sharedDocuments: _count.sharedDocs, agreementDue: agreement !== null && !agreement.signature, school: user.school ?? user.student?.school ?? null, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
   }
 
   @BeforeMfa() @Post('logout') @HttpCode(204)

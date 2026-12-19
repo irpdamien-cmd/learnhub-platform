@@ -53,6 +53,12 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
+export function base64(bytes: Uint8Array): string {
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
 export async function signIn(email: string, password: string) {
   const r = await api('POST', '/auth/login', { email, password, client: 'mobile' });
   token = r.token;
@@ -105,6 +111,6 @@ export const money = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3
 
 const WORDS: Record<string, string> = {
   AWAITING_PAYMENT: 'Waiting for payment', PENDING: 'Waiting', SUBMITTED: 'Sent', PENDING_GRADING: 'Being marked', UNDER_REVIEW: 'Under review', VOIDED: 'Cancelled after review', IN_PROGRESS: 'In progress',
-  MOMO: 'Mobile Money', EXAM_PREP: 'Exam preparation', MOCK_NATIONAL: 'Mock national exam', OVERDUE: 'Overdue', VERIFIED: 'Confirmed', REJECTED: 'Not confirmed',
+  EKASH: 'eKash', MOMO: 'Mobile Money', EXAM_PREP: 'Exam preparation', MOCK_NATIONAL: 'Mock national exam', OVERDUE: 'Overdue', VERIFIED: 'Confirmed', REJECTED: 'Not confirmed',
 };
 export const word = (k: string | null | undefined) => (k ? (WORDS[k] ?? (k.charAt(0) + k.slice(1).toLowerCase()).replace(/_/g, ' ')) : '');

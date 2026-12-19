@@ -5,8 +5,11 @@ import { config } from './config.js';
 import { Media } from './content.js';
 import { Finance, francs } from './finance.js';
 import { Notifier } from './notifications.js';
+import { remindOfficeClasses } from './office.js';
+import { Reports } from './reports.js';
 import { Settings } from './settings.js';
 import { onShared, share } from './shared.js';
+import { monday } from './weekly.js';
 
 /**
  * Background work. All state is in PostgreSQL, so a restart loses nothing, and
@@ -22,7 +25,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
 
   constructor(
     private readonly db: Db, private readonly notifier: Notifier, private readonly media: Media,
-    private readonly assessments: Assessments, private readonly finance: Finance, private readonly settings: Settings,
+    private readonly assessments: Assessments, private readonly finance: Finance, private readonly settings: Settings, private readonly reports: Reports,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -38,6 +41,9 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
     this.every('assessment-reminders', 300, () => this.assessmentReminders());
     this.every('cleaning', 3600, () => this.clean());
     this.every('payment-reminders', 3600, () => this.paymentReminders());
+    this.every('office-class-reminders', 3600, () => remindOfficeClasses(this.db, this.notifier));
+    this.every('report-marks', 300, async () => { await this.reports.refresh(); });
+    this.every('weekly-reports', 3600, () => this.weeklyReports());
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -98,6 +104,16 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
         await this.db.$transaction((tx) => this.notifier.send(tx, s.userId, 'assessment.closing', { title: a.title, closes: formatKigali(a.closesAt, { dateStyle: 'medium', timeStyle: 'short' }) }, `closing:${a.id}:${s.userId}`));
       }
     }
+  }
+
+  /** On Monday from 6:00, tells everyone that the report of the week before is ready. */
+  async weeklyReports(now = new Date()): Promise<void> {
+    const today = kigaliToday(now);
+    if (monday(today) !== today || Number(formatKigali(now, { hour: '2-digit', hour12: false })) < 6) return;
+    const week = addDays(today, -7);
+    const label = formatKigali(new Date(week), { dateStyle: 'long' });
+    const people = await this.db.user.findMany({ where: { status: 'ACTIVE', createdAt: { lt: new Date(today) }, OR: [{ role: { not: 'STUDENT' } }, { student: { status: 'ACTIVE' } }], notifications: { none: { dedupeKey: { startsWith: `weekly:${week}:` } } } }, select: { id: true } });
+    for (const { id } of people) await this.db.$transaction((tx) => this.notifier.send(tx, id, 'weekly.ready', { week: label }, `weekly:${week}:${id}`));
   }
 
   async paymentReminders(): Promise<void> {

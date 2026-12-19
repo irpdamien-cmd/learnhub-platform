@@ -13,41 +13,88 @@ function useSubjects() {
   const classes = useGet<any[]>('/classes');
   const catalogue = useGet('/catalogue');
   const ids = new Set(classes.data?.flatMap((c) => c.assignments.map((a: any) => a.subject.id)));
-  return { classes: classes.data ?? [], subjects: (catalogue.data?.subjects ?? []).filter((s: any) => ids.has(s.id)) as any[], terms: (catalogue.data?.years.find((y: any) => y.current)?.terms ?? []) as any[], ready: !!classes.data && !!catalogue.data };
+  return { classes: classes.data ?? [], subjects: (catalogue.data?.subjects ?? []).filter((s: any) => ids.has(s.id)) as any[], terms: (catalogue.data?.years.find((y: any) => y.current)?.terms ?? []) as any[], ready: !!classes.data && !!catalogue.data, reload: catalogue.reload };
 }
 
 // ── Materials ──
 
 export function Materials() {
   const { me } = useMe();
+  return me.permissions.includes('content.create') && !me.permissions.includes('content.approve') ? <Chapters /> : <Approvals />;
+}
+
+/** The teacher's board: each chapter holds its video first, then its notes and materials. */
+function Chapters() {
+  const { subjects, ready, reload } = useSubjects();
+  const q = useGet<any[]>('/content');
+  const [chosen, setSubject] = useState('');
+  const subject = subjects.find((s) => s.id === chosen) ?? subjects[0];
+  return (
+    <Page title="Videos and materials" intro="For each chapter, add the video first, then its notes and other materials. Students see them after a head teacher approves them."
+      actions={subject && <Pop kind="quiet" label="Add a chapter" title={`Add a chapter to ${subject.name}`}>{(close) => <Form button="Add chapter" done="Chapter added" fields={[{ name: 'title', label: 'Title of the chapter', wide: true }]} run={async (v) => { await api('POST', '/content/chapters', { subjectId: subject.id, title: v.title }); await reload(); close(); }} />}</Pop>}>
+      {!ready ? <p className="loading" role="status">Loading…</p> : !subject ? <p className="empty">The head teacher has not given you a subject yet.</p> : (
+        <>
+          <Tabs label="Subject" value={subject.id} onChange={setSubject} items={subjects.map((s) => [s.id, s.name])} />
+          <Load q={q}>{(rows) => subject.chapters.length === 0 ? <p className="empty">Add the first chapter of {subject.name}.</p> : subject.chapters.map((c: any) => {
+            const mine = rows.filter((m) => m.chapterId === c.id);
+            const videos = mine.filter((m) => m.kind === 'VIDEO');
+            const papers = mine.filter((m) => m.kind !== 'VIDEO');
+            return (
+              <section key={c.id} className="chapter" aria-label={`Chapter ${c.number}`}>
+                <header><h2>Chapter {c.number}: {c.title}</h2><div className="row"><NewMaterial subject={subject} chapter={c} video done={q.reload} /><NewMaterial subject={subject} chapter={c} done={q.reload} /></div></header>
+                <h3>Video lesson</h3>
+                {videos.length ? videos.map((m) => <MaterialCard key={m.id} m={m} author reviewer={false} reload={q.reload} />) : <p className="empty">No video yet. Students look for it first.</p>}
+                <h3>Notes and materials</h3>
+                {papers.length ? papers.map((m) => <MaterialCard key={m.id} m={m} author reviewer={false} reload={q.reload} />) : <p className="empty">No notes yet.</p>}
+              </section>
+            );
+          })}</Load>
+        </>
+      )}
+    </Page>
+  );
+}
+
+function Approvals() {
+  const { me } = useMe();
   const author = me.permissions.includes('content.create');
   const reviewer = me.permissions.includes('content.approve');
   const [waiting, setWaiting] = useState(reviewer ? '1' : '');
   const q = useGet<any[]>(`/content${waiting ? '?waiting=1' : ''}`);
   return (
-    <Page title="Lesson materials" intro={author ? 'Add a lesson, upload its file, then send it for approval. Students see it only after a head teacher approves it.' : 'Open each file before you decide. Students see a lesson as soon as you approve it.'} actions={author && <NewMaterial done={q.reload} />}>
+    <Page title="Videos and materials" intro="Open each file before you decide. Students see a lesson as soon as you approve it.">
       <Tabs label="Show" value={waiting} onChange={setWaiting} items={[['1', 'Waiting for approval'], ['', 'All materials']]} />
       <Load q={q} empty={waiting ? 'Nothing is waiting for approval.' : 'No material yet.'}>{(rows) => rows.map((m) => <MaterialCard key={m.id} m={m} author={author} reviewer={reviewer} reload={q.reload} />)}</Load>
     </Page>
   );
 }
 
-function NewMaterial({ done }: { done: () => Promise<void> }) {
-  const { subjects } = useSubjects();
+function NewMaterial({ subject, chapter, video = false, done }: { subject: any; chapter: any; video?: boolean; done: () => Promise<void> }) {
+  const [percent, setPercent] = useState<number | null>(null);
   return (
-    <Pop label="Add a lesson">{(close) => (
-      <Form button="Add lesson" fields={[
-        { name: 'chapterId', label: 'Subject and chapter', type: 'select', wide: true, options: subjects.flatMap((s) => s.chapters.map((c: any) => [c.id, `${s.name}, ${c.number}: ${c.title}`])) as [string, string][], hint: 'Ask the Main Administrator to add a missing chapter.' },
-        { name: 'kind', label: 'Type', type: 'select', options: KINDS.map((k) => [k, word(k)]) }, { name: 'title', label: 'Title' },
-        { name: 'objective', label: 'What will students be able to do after it?', type: 'textarea' }, { name: 'description', label: 'More about this lesson', type: 'textarea', required: false },
-        { name: 'downloadable', label: 'Students may download it (not for videos)', type: 'checkbox' },
-      ]} run={async (v) => {
-        const subject = subjects.find((s) => s.chapters.some((c: any) => c.id === v.chapterId));
-        await api('POST', '/content', { ...v, subjectId: subject?.id });
-        await done();
-        close();
-        notify('Lesson added. Now upload its file.');
-      }} />
+    <Pop kind={video ? '' : 'quiet'} label={video ? 'Add video' : 'Add notes or materials'} title={`${video ? 'Add a video' : 'Add notes or materials'} to chapter ${chapter.number}: ${chapter.title}`}>{(close) => (
+      <>
+        <Form button={video ? 'Upload video' : 'Upload file'} fields={[
+          ...(video ? [] : [{ name: 'kind', label: 'Type', type: 'select' as const, options: KINDS.filter((k) => k !== 'VIDEO').map((k) => [k, word(k)] as [string, string]) }]),
+          { name: 'title', label: 'Title', wide: video }, { name: 'objective', label: 'What will students be able to do after it?', type: 'textarea' },
+          { name: 'file', label: video ? 'Video file' : 'File', type: 'file', accept: video ? 'video/mp4,video/webm' : '.pdf,.docx,.pptx', hint: video ? 'MP4 or WebM.' : 'PDF, Word or PowerPoint.', wide: true },
+          { name: 'description', label: 'More about it', type: 'textarea', required: false },
+          ...(video ? [] : [{ name: 'downloadable', label: 'Students may download it', type: 'checkbox' as const, wide: true }]),
+        ]} run={async ({ file, ...v }) => {
+          const made = await api('POST', '/content', { ...v, kind: video ? 'VIDEO' : v.kind, subjectId: subject.id, chapterId: chapter.id });
+          setPercent(0);
+          try {
+            await upload(`/content/${made.id}/versions`, file, setPercent);
+            notify('Uploaded. Send it for approval when you are ready.');
+          } catch (e) {
+            // The entry exists, so the teacher can try the file again from its card.
+            notify(`The file was not uploaded: ${(e as Error).message} Try again with “Upload file” on its card.`, true);
+          } finally { setPercent(null); }
+          await done();
+          close();
+        }} />
+        {percent !== null && <p role="status" className="row pt-3"><progress value={percent} max={100} aria-label="Upload" />{percent < 100 ? `Uploading ${percent}%` : 'Saving the file…'}</p>}
+      </>
     )}</Pop>
   );
 }

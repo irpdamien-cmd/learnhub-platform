@@ -36,6 +36,7 @@ model School {
   rooms        Room[]
   materials    Material[]
   assessments  Assessment[]
+  officeClasses OfficeClass[]
 }
 
 enum RoleName {
@@ -68,6 +69,8 @@ model User {
   mfaSecret     String? /// encrypted
   mfaEnabled    Boolean    @default(false)
   mfaLastStep   Int? /// stops a code being used twice
+  photoKey      String?
+  photoMime     String?
   failedLogins  Int        @default(0)
   lockedUntil   DateTime?  @db.Timestamptz
   lastLoginAt   DateTime?  @db.Timestamptz
@@ -82,6 +85,8 @@ model User {
   availability  TeacherAvailability[]
   notifications Notification[]
   pushDevices   PushDevice[]
+  signatures    AgreementSignature[]
+  sharedDocs    OfficeDocumentShare[]
 
   @@index([schoolId, role])
 }
@@ -389,6 +394,8 @@ model Student {
   progress           LessonProgress[]
   reports            AcademicReport[]
   meetingVisits      MeetingVisit[]
+  certificates       Certificate[]
+  officeAttendance   OfficeAttendance[]
 
   @@index([schoolId, status])
   @@index([classId])
@@ -1001,4 +1008,132 @@ model AcademicReport {
   term         Term         @relation(fields: [termId], references: [id])
 
   @@unique([studentId, termId, kind])
+}
+
+// ───────────── Agreements, office documents, certificates, monthly classes ─────────────
+
+enum Audience {
+  STUDENT
+  TEACHER
+  STAFF
+}
+
+/// Append-only. The highest version for an audience is the one people are asked to accept.
+model Agreement {
+  id          String               @id @default(uuid()) @db.Uuid
+  audience    Audience
+  version     Int
+  title       String
+  body        String
+  createdById String?              @db.Uuid
+  createdAt   DateTime             @default(now()) @db.Timestamptz
+  signatures  AgreementSignature[]
+
+  @@unique([audience, version])
+}
+
+/// Append-only. Clicking "I agree" is the signature.
+model AgreementSignature {
+  id          String    @id @default(uuid()) @db.Uuid
+  agreementId String    @db.Uuid
+  userId      String    @db.Uuid
+  fullName    String
+  ip          String?
+  signedAt    DateTime  @default(now()) @db.Timestamptz
+  agreement   Agreement @relation(fields: [agreementId], references: [id])
+  user        User      @relation(fields: [userId], references: [id])
+
+  @@unique([agreementId, userId])
+  @@index([userId])
+}
+
+enum OfficeDocumentKind {
+  POLICY
+  PROCEDURE
+  TEMPLATE
+  CONTRACT
+  OTHER
+}
+
+model OfficeDocument {
+  id           String                @id @default(uuid()) @db.Uuid
+  kind         OfficeDocumentKind
+  title        String
+  description  String?
+  /// False keeps it to the Main Administrator and the people it is shared with.
+  forStaff     Boolean               @default(true)
+  archived     Boolean               @default(false)
+  fileName     String
+  mime         String
+  size         Int
+  storageKey   String                @unique
+  sha256       String
+  uploadedById String?               @db.Uuid
+  createdAt    DateTime              @default(now()) @db.Timestamptz
+  shares       OfficeDocumentShare[]
+
+  @@index([archived, kind])
+}
+
+model OfficeDocumentShare {
+  documentId String         @db.Uuid
+  userId     String         @db.Uuid
+  sharedById String         @db.Uuid
+  sharedAt   DateTime       @default(now()) @db.Timestamptz
+  document   OfficeDocument @relation(fields: [documentId], references: [id])
+  user       User           @relation(fields: [userId], references: [id])
+
+  @@id([documentId, userId])
+  @@index([userId])
+}
+
+enum CertificateKind {
+  YEAR
+  COURSE
+}
+
+model Certificate {
+  id           String          @id @default(uuid()) @db.Uuid
+  number       String          @unique
+  studentId    String          @db.Uuid
+  kind         CertificateKind
+  /// Name, course and results as they stood on the day of issue.
+  data         Json
+  issuedById   String          @db.Uuid
+  issuedAt     DateTime        @default(now()) @db.Timestamptz
+  withdrawnAt  DateTime?       @db.Timestamptz
+  withdrawNote String?
+  student      Student         @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+}
+
+/// The monthly class where students meet their teachers and leaders at the office.
+model OfficeClass {
+  id          String             @id @default(uuid()) @db.Uuid
+  schoolId    String             @db.Uuid
+  title       String
+  place       String
+  note        String?
+  startsAt    DateTime           @db.Timestamptz
+  endsAt      DateTime           @db.Timestamptz
+  cancelledAt DateTime?          @db.Timestamptz
+  createdById String             @db.Uuid
+  school      School             @relation(fields: [schoolId], references: [id])
+  attendance  OfficeAttendance[]
+
+  @@index([schoolId, startsAt])
+}
+
+model OfficeAttendance {
+  officeClassId String           @db.Uuid
+  studentId     String           @db.Uuid
+  status        AttendanceStatus
+  recordedById  String           @db.Uuid
+  recordedAt    DateTime         @default(now()) @db.Timestamptz
+  officeClass   OfficeClass      @relation(fields: [officeClassId], references: [id])
+  student       Student          @relation(fields: [studentId], references: [id])
+
+  @@id([officeClassId, studentId])
+  @@index([studentId])
 }

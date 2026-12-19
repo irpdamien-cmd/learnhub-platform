@@ -1,6 +1,6 @@
 {
  "area": "Security checks",
- "ranAt": "2026-12-19T07:10:46.929Z",
+ "ranAt": "2026-12-19T09:50:08.370Z",
  "passed": 42,
  "failed": 0,
  "cases": [
@@ -21,7 +21,7 @@
    "ok": true
   },
   {
-   "name": "All 124 private routes refuse a visitor who is not signed in",
+   "name": "All 163 private routes refuse a visitor who is not signed in",
    "ok": true
   },
   {
@@ -33,27 +33,27 @@
    "ok": true
   },
   {
-   "name": "main admin: all 31 routes outside this role are refused",
+   "name": "main admin: all 36 routes outside this role are refused",
    "ok": true
   },
   {
-   "name": "head of school: all 74 routes outside this role are refused",
+   "name": "head of school: all 91 routes outside this role are refused",
    "ok": true
   },
   {
-   "name": "accountant: all 91 routes outside this role are refused",
+   "name": "accountant: all 118 routes outside this role are refused",
    "ok": true
   },
   {
-   "name": "student affairs: all 94 routes outside this role are refused",
+   "name": "student affairs: all 108 routes outside this role are refused",
    "ok": true
   },
   {
-   "name": "teacher: all 87 routes outside this role are refused",
+   "name": "teacher: all 111 routes outside this role are refused",
    "ok": true
   },
   {
-   "name": "student: all 81 routes outside this role are refused",
+   "name": "student: all 104 routes outside this role are refused",
    "ok": true
   },
   {
@@ -184,11 +184,11 @@
   ],
   [
    "Routes checked without sign-in",
-   124
+   163
   ],
   [
    "Role and route pairs refused",
-   458
+   568
   ]
  ],
  "note": "Automatic checks on a local copy. Access between schools and between students is tested in the backend tests. An independent penetration test is still recommended before real student data is used."

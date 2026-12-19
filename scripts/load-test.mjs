@@ -45,7 +45,8 @@ try {
   await db.query(`INSERT INTO "Student" (id, "userId", "schoolId", "combinationId", "classId", "registrationNumber", status, "registeredAt") SELECT gen_random_uuid(), n.id, s."schoolId", s."combinationId", s."classId", 'LOAD/' || n.email, 'ACTIVE', now() FROM "User" n, "Student" s JOIN "User" u ON u.id = s."userId" WHERE u.email = 'student@demo.learnhub.test' AND n.email LIKE 'load%'`);
   await db.query(`INSERT INTO "TermBilling" SELECT (jsonb_populate_record(b, jsonb_build_object('id', gen_random_uuid(), 'studentId', s.id))).* FROM "TermBilling" b JOIN "Student" d ON d.id = b."studentId" JOIN "User" u ON u.id = d."userId", "Student" s WHERE u.email = 'student@demo.learnhub.test' AND s."registrationNumber" LIKE 'LOAD/%'`);
   await db.query(`INSERT INTO "LedgerEntry" ("id", "studentId", "kind", "amount", "description") SELECT gen_random_uuid(), s.id, l.kind, l.amount, l.description FROM "LedgerEntry" l JOIN "Student" d ON d.id = l."studentId" JOIN "User" u ON u.id = d."userId", "Student" s WHERE u.email = 'student@demo.learnhub.test' AND l.kind <> 'PAYMENT' AND s."registrationNumber" LIKE 'LOAD/%'`);
-  for (let i = 0; i < 120; i++) { if ((await db.query(`SELECT 1 FROM "MaterialVersion" WHERE "videoState" = 'READY'`)).rowCount) break; await sleep(1000); }
+  // Converting the sample videos uses the whole computer, so the students come when it is finished.
+  for (let i = 0; i < 300; i++) { if (!(await db.query(`SELECT 1 FROM "MaterialVersion" WHERE "videoState" IN ('QUEUED', 'PROCESSING')`)).rowCount) break; await sleep(1000); }
 
   console.log(`${USERS} students for ${SECONDS} seconds`);
   const start = Date.now();
@@ -60,6 +61,7 @@ try {
     const get = (name, path) => call(name, token, 'GET', `${API}/api${path}`);
     await get('Load the account', '/auth/me');
     let sat = false;
+    let seen = false;
     while (Date.now() < end) {
       if (!sat && Date.now() > examAt) {
         sat = true;
@@ -82,6 +84,7 @@ try {
       await get('Home page data', '/dashboard');
       await think();
       const rows = await get('Library', '/library');
+      if (!seen && Array.isArray(rows)) { seen = true; for (const r of rows.filter((x) => x.poster).slice(0, 4)) await call('Picture of a video', null, 'GET', `${API}${r.poster}`); }
       const pick = Array.isArray(rows) && rows.length ? rows[Math.floor(Math.random() * rows.length)] : null;
       if (pick) {
         const o = await get('Open a lesson', `/library/${pick.id}/open`);

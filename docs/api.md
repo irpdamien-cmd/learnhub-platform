@@ -151,6 +151,7 @@ The last column is the permission that is needed. The table of roles is in [arch
 | Method | Address | Needs |
 |---|---|---|
 | GET | `/api/content` | `content.create` or `content.approve` |
+| POST | `/api/content/chapters` | `content.create` |
 | POST | `/api/content` | `content.create` |
 | POST | `/api/content/:id/versions` | `content.create` |
 | POST | `/api/content/:id/submit` | `content.create` |
@@ -222,6 +223,57 @@ The last column is the permission that is needed. The table of roles is in [arch
 | PUT | `/api/notifications/templates/:key` | `settings.manage` |
 | GET | `/api/notifications/deliveries` | `system.view` |
 
+### documents
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/documents` | Anyone signed in |
+| POST | `/api/documents` | `documents.manage` |
+| PATCH | `/api/documents/:id` | `documents.manage` |
+| GET | `/api/documents/people` | `documents.manage` |
+| POST | `/api/documents/:id/share` | `documents.manage` |
+| POST | `/api/documents/:id/unshare` | `documents.manage` |
+| GET | `/api/documents/:id/file` | Anyone signed in |
+| GET | `/api/documents/samples/:name` | `documents.view` or `documents.manage` |
+
+### certificates
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/certificates/students/:id` | `certificates.manage` |
+| GET | `/api/certificates` | `certificates.manage` |
+| POST | `/api/certificates` | `certificates.manage` |
+| POST | `/api/certificates/:id/withdraw` | `certificates.manage` |
+| GET | `/api/certificates/mine` | `learn` |
+| GET | `/api/certificates/:id/pdf` | `learn` or `certificates.manage` |
+
+### office-classes
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/office-classes` | Anyone signed in |
+| POST | `/api/office-classes` | `calendar.manage` |
+| POST | `/api/office-classes/:id/cancel` | `calendar.manage` |
+| GET | `/api/office-classes/:id/register` | `attendance.record` or `attendance.view` or `calendar.manage` |
+| PUT | `/api/office-classes/:id/register` | `attendance.record` or `calendar.manage` |
+
+### records
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/records/photo` | Anyone signed in |
+| POST | `/api/records/photo` | Anyone signed in |
+| GET | `/api/records/students/:id/photo` | `students.records` |
+| GET | `/api/records/registration-form` | `learn` |
+| GET | `/api/records/students/:id/registration-form` | `students.records` |
+| GET | `/api/records/applications/:id/registration-form` | `applications.review` |
+| GET | `/api/records/agreement` | Anyone signed in |
+| POST | `/api/records/agreement/sign` | Anyone signed in |
+| GET | `/api/records/agreement/pdf` | Anyone signed in |
+| GET | `/api/records/agreements` | `students.records` |
+| GET | `/api/records/agreements/:userId/pdf` | `students.records` |
+| POST | `/api/records/agreements` | `settings.manage` |
+
 ### reports
 
 | Method | Address | Needs |
@@ -231,6 +283,10 @@ The last column is the permission that is needed. The table of roles is in [arch
 | PATCH | `/api/reports/:id` | `reports.prepare` |
 | POST | `/api/reports/approve` | `reports.approve` |
 | GET | `/api/reports/mine` | `learn` |
+| GET | `/api/reports/live` | `marks.view` or `reports.prepare` |
+| GET | `/api/reports/live/mine` | `learn` |
+| GET | `/api/reports/live/mine/pdf` | `learn` |
+| GET | `/api/reports/live/:studentId/pdf` | `reports.prepare` or `students.records` |
 | GET | `/api/reports/:id/pdf` | `learn` or `reports.prepare` or `reports.approve` |
 
 ### schedule
@@ -254,3 +310,11 @@ The last column is the permission that is needed. The table of roles is in [arch
 | POST | `/api/schedule/visits/:id` | `learn` |
 | POST | `/api/schedule/lessons/:id/end` | Anyone signed in |
 | GET | `/api/schedule/terms` | `timetable.manage` |
+
+### weekly-reports
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/weekly-reports` | Anyone signed in |
+| GET | `/api/weekly-reports/:week` | Anyone signed in |
+| GET | `/api/weekly-reports/:week/pdf` | Anyone signed in |

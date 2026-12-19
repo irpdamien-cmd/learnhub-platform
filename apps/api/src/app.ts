@@ -17,12 +17,15 @@ import { ContentController, LibraryController, Media, MediaController } from './
 import { DashboardController, SystemController } from './dashboard.js';
 import { Finance, FinanceController } from './finance.js';
 import { NotificationController } from './notification.controller.js';
+import { CertificatesController, DocumentsController, OfficeClassController } from './office.js';
+import { People, RecordsController } from './records.js';
 import { Notifier } from './notifications.js';
 import { ReportController, Reports } from './reports.js';
 import { ScheduleController } from './schedule.js';
 import { Settings } from './settings.js';
 import { startProcesses } from './shared.js';
 import { Storage } from './storage.js';
+import { Weekly, WeeklyController } from './weekly.js';
 import { Worker } from './worker.js';
 
 /** Messages for rules enforced inside the database. */
@@ -32,6 +35,7 @@ const CONSTRAINTS: [RegExp, string][] = [
   [/room_not_double_booked/, 'This room is already in use at that time'],
   [/claim_reference_once/, 'This payment reference was already submitted'],
   [/one_open_attempt/, 'You already have this assessment open'],
+  [/certificate_once/, 'This student already has this certificate'],
   [/append-only/, 'This record cannot be changed'],
   [/registration number is fixed/, 'A registration number cannot be changed once issued'],
 ];
@@ -70,7 +74,7 @@ function safeJson(value: unknown): string {
   }
 }
 
-const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, Reports];
+const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, People, Reports, Weekly];
 
 @Global()
 @Module({
@@ -79,6 +83,7 @@ const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assess
     MyApplicationController, ApplicationsController, FinanceController, NotificationController,
     ContentController, LibraryController, MediaController, AssessmentController, MyAssessmentController,
     ScheduleController, ReportController, DashboardController, SystemController,
+    RecordsController, DocumentsController, CertificatesController, OfficeClassController, WeeklyController,
   ],
   providers: [...providers, Worker, { provide: APP_GUARD, useClass: AuthGuard }],
 })

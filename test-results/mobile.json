@@ -1,7 +1,7 @@
 {
  "area": "Mobile app",
- "ranAt": "2026-12-19T07:18:59.887Z",
- "passed": 12,
+ "ranAt": "2026-12-19T10:56:23.600Z",
+ "passed": 13,
  "failed": 0,
  "cases": [
   {
@@ -34,6 +34,10 @@
   },
   {
    "name": "A student reads notes and keeps them on the phone",
+   "ok": true
+  },
+  {
+   "name": "A student signs the agreement on the phone",
    "ok": true
   },
   {

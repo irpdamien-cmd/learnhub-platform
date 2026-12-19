@@ -133,15 +133,14 @@ test('Student Affairs places the student in a class', async ({ browser }) => {
 test('a lesson reaches students only after the head teacher approves it', async ({ browser }) => {
   const teacher = await as(browser, 'TEACHER');
   await teacher.goto('/portal/materials');
-  await teacher.getByRole('button', { name: 'Add a lesson' }).click();
+  await teacher.getByRole('region', { name: 'Chapter 2' }).getByRole('button', { name: 'Add notes or materials' }).click();
   const form = teacher.getByRole('dialog');
-  await form.getByLabel('Subject and chapter').selectOption({ label: 'Mathematics, 2: Logarithms' });
   await form.getByLabel('Type').selectOption('NOTES');
   await form.getByLabel('Title').fill('Change of base');
   await form.getByLabel(/What will students/).fill('Change the base of a logarithm');
-  await form.getByRole('button', { name: 'Add lesson' }).click();
+  await form.getByLabel('File', { exact: true }).setInputFiles(PDF);
+  await form.getByRole('button', { name: 'Upload file' }).click();
   const card = teacher.locator('.panel', { hasText: 'Change of base' });
-  await card.locator('input[type=file]').setInputFiles(PDF);
   await card.getByRole('button', { name: 'Send for approval' }).click();
   await expect(card.getByText('Waiting for review')).toBeVisible();
 
@@ -169,7 +168,7 @@ test('the sample video plays as a stream', async ({ browser }) => {
   const me = await applicant(browser);
   await me.goto('/portal/library');
   await expect(async () => {
-    await me.getByRole('link', { name: 'Sample video (test picture)' }).click({ timeout: 3000 }).catch(() => {});
+    await me.getByRole('link', { name: 'Sample video (test picture)' }).first().click({ timeout: 3000 }).catch(() => {});
     const video = me.locator('video');
     await video.evaluate((v: HTMLVideoElement) => { v.muted = true; return v.play(); });
     expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(1);
@@ -335,6 +334,75 @@ test('the head teacher signs a report and the student downloads it', async ({ br
   await me.goto('/portal/my-reports');
   const [file] = await Promise.all([me.waitForEvent('download'), me.getByRole('link', { name: 'Download PDF' }).click()]);
   expect(file.suggestedFilename()).toMatch(/midterm\.pdf$/);
+  // The marks of the tests this student sat are in the report that is still being written.
+  await expect(me.locator('.panel', { hasText: 'School report, marks so far' }).getByRole('row', { name: /Mathematics/ })).toContainText('/');
+});
+
+test('the student signs the agreement, adds a photo, and the office downloads the registration form', async ({ browser }) => {
+  const me = await applicant(browser);
+  await me.getByRole('link', { name: 'Read and sign' }).click();
+  await me.getByLabel(/have read this agreement/).check();
+  await me.getByRole('button', { name: 'I agree' }).click();
+  await expect(me.getByText(/Signed by/)).toBeVisible();
+  await expect(me.getByRole('link', { name: 'Read and sign' })).toHaveCount(0);
+  await me.goto('/portal/account');
+  await me.locator('input[type=file]').setInputFiles(PNG);
+  await expect(me.getByText('Photo saved')).toBeVisible();
+  await expect(me.getByAltText('Photo of Keza Example')).toBeVisible();
+
+  const head = await as(browser, 'HEAD_OF_SCHOOL');
+  await head.goto('/portal/students');
+  await head.getByRole('row', { name: /Keza Example/ }).getByRole('button', { name: 'Papers' }).click();
+  const window = head.getByRole('dialog');
+  await expect(window.getByAltText('Photo of Keza Example')).toBeVisible();
+  const [form] = await Promise.all([head.waitForEvent('download'), window.getByRole('listitem').filter({ hasText: 'Registration form' }).getByRole('link').click()]);
+  expect(form.suggestedFilename()).toMatch(/\.pdf$/);
+});
+
+test('the Main Administrator shares a document with a teacher', async ({ browser }) => {
+  const admin = await as(browser, 'MAIN_ADMIN');
+  await admin.goto('/portal/documents');
+  const item = admin.getByRole('listitem').filter({ hasText: 'Demo policy' });
+  const teacher = await as(browser, 'TEACHER');
+  await teacher.goto('/portal/documents');
+  await expect(teacher.getByText('Demo template: letter to a parent')).toBeVisible();
+  await expect(teacher.getByText('Demo policy')).toHaveCount(0);
+  await item.getByRole('button', { name: 'Share' }).click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Share with Demo Teacher One' }).click();
+  await expect(admin.getByText(/Shared/).first()).toBeVisible();
+  await teacher.reload();
+  await expect(teacher.getByText('Demo policy: use of the computer room')).toBeVisible();
+});
+
+test('Student Affairs issues a certificate, and the student sees it', async ({ browser }) => {
+  const page = await as(browser, 'STUDENT_AFFAIRS');
+  await page.goto('/portal/certificates');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('row', { name: /CERT-DEMO/ }).getByRole('link', { name: 'Download PDF' }).click()]);
+  expect(file.suggestedFilename()).toBe('CERT-DEMO-00001.pdf');
+  const me = await as(browser, 'STUDENT');
+  await me.goto('/portal/my-certificate');
+  await expect(me.getByTitle('Certificate CERT-DEMO-00001')).toBeVisible();
+  // This student still owes fees, so the page says why no certificate can be made.
+  await page.goto('/portal/students');
+  await page.getByRole('row', { name: /Keza Example/ }).getByRole('button', { name: 'Papers' }).click();
+  await page.getByRole('dialog').getByRole('link', { name: 'Prepare' }).click();
+  await expect(page.getByText(/still to be paid/)).toBeVisible();
+});
+
+test('the head teacher plans the monthly class, and the student sees it', async ({ browser }) => {
+  const head = await as(browser, 'HEAD_OF_SCHOOL');
+  await head.goto('/portal/office-classes');
+  await head.getByRole('button', { name: 'Plan classes' }).click();
+  const f = head.getByRole('dialog');
+  await f.getByLabel(/^Place/).fill('LearnHub office, room 2');
+  await f.getByLabel('First date').fill(day(3));
+  await f.getByLabel('Starts').fill('09:00');
+  await f.getByLabel('Ends').fill('12:00');
+  await f.getByRole('button', { name: 'Plan and tell everyone' }).click();
+  await expect(head.getByRole('dialog')).toHaveCount(0);
+  const me = await applicant(browser);
+  await me.goto('/portal/office-classes');
+  await expect(me.getByText('LearnHub office, room 2').first()).toBeVisible();
 });
 
 test('a discount needs the Main Administrator, and leaves a trace', async ({ browser }) => {

@@ -79,6 +79,8 @@ export class Media {
       );
       const { code, log } = await this.run(args);
       if (code !== 0) throw new Error(`Conversion failed: ${log.slice(-400)}`);
+      // A picture for the lesson card. A video without one still plays.
+      await this.run(['-hide_banner', '-y', '-ss', String(Math.min(info.seconds * 0.1, 20)), '-i', this.storage.path(job.storageKey), '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '5', join(out, 'poster.jpg')]);
       await this.db.materialVersion.update({ where: { id: job.id }, data: { videoState: 'READY', durationSeconds: Math.round(info.seconds), videoError: null } });
     } catch (error) {
       await this.db.materialVersion.update({ where: { id: job.id }, data: { videoState: 'FAILED', videoError: (error instanceof Error ? error.message : String(error)).slice(0, 500) } });
@@ -87,9 +89,9 @@ export class Media {
   }
 
   /** Short-lived streaming address, tied to one version and one user. */
-  stream(versionId: string, userId: string): string {
+  stream(versionId: string, userId: string, file = 'master.m3u8'): string {
     const expires = Math.floor(Date.now() / 1000) + LINK_SECONDS;
-    return `/api/media/${versionId}/${userId}/${expires}/${signLink(`${versionId}:${userId}`, expires)}/master.m3u8`;
+    return `/api/media/${versionId}/${userId}/${expires}/${signLink(`${versionId}:${userId}`, expires)}/${file}`;
   }
 }
 
@@ -119,6 +121,22 @@ export class ContentController {
     });
     const authors = new Map((await this.db.user.findMany({ where: { id: { in: rows.map((r) => r.authorId) } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName]));
     return rows.map((r) => ({ ...r, author: authors.get(r.authorId) ?? '', versions: r.versions.map(plain) }));
+  }
+
+  /** A teacher adds the next chapter of a subject they teach. The number stays in order. */
+  @Need('content.create') @Post('chapters')
+  async addChapter(@Me() me: CurrentUser, @Body() body: unknown) {
+    const input = parse(z.object({ subjectId: uuid, title: text(150) }), body);
+    if (!(await this.db.teacherAssignment.findFirst({ where: { teacherId: me.id, subjectId: input.subjectId } }))) throw new ForbiddenException('You are not assigned to this subject');
+    return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${input.subjectId}::uuid FOR UPDATE`;
+      const same = await tx.chapter.findFirst({ where: { subjectId: input.subjectId, title: { equals: input.title, mode: 'insensitive' } } });
+      if (same) throw new ConflictException('This subject already has a chapter with this title');
+      const last = await tx.chapter.findFirst({ where: { subjectId: input.subjectId }, orderBy: { number: 'desc' } });
+      const chapter = await tx.chapter.create({ data: { ...input, number: (last?.number ?? 0) + 1 } });
+      await audit(tx, me, 'chapter.created', 'Chapter', chapter.id, { title: chapter.title, number: chapter.number });
+      return chapter;
+    });
   }
 
   @Need('content.create') @Post()
@@ -257,11 +275,11 @@ export class LibraryController {
       where: await libraryFilter(this.db, studentId), orderBy: [{ subject: { name: 'asc' } }, { chapter: { number: 'asc' } }, { createdAt: 'asc' }],
       select: {
         id: true, kind: true, title: true, objective: true, description: true, downloadable: true, subject: { select: { id: true, code: true, name: true } },
-        chapter: { select: { id: true, number: true, title: true } }, published: { select: { id: true, durationSeconds: true, mime: true, reviewedAt: true } },
+        chapter: { select: { id: true, number: true, title: true } }, published: { select: { id: true, durationSeconds: true, mime: true, reviewedAt: true, videoState: true } },
         progress: { where: { studentId }, select: { seconds: true, completedAt: true } },
       },
     });
-    return rows.map(({ progress, ...r }) => ({ ...r, progress: progress[0] ?? null }));
+    return rows.map(({ progress, ...r }) => ({ ...r, poster: r.kind === 'VIDEO' && r.published?.videoState === 'READY' ? this.media.stream(r.published.id, me.id, 'poster.jpg') : null, progress: progress[0] ?? null }));
   }
 
   private async open(me: CurrentUser, id: string) {
@@ -311,7 +329,7 @@ export class MediaController {
 
   @Public() @Get(':version/:user/:expires/:signature/:file')
   async piece(@Param() p: { version: string; user: string; expires: string; signature: string; file: string }, @Res({ passthrough: true }) res: FastifyReply) {
-    if (!/^(master|\d{3,4}p)\.m3u8$|^\d{3,4}p_\d{4,}\.ts$/.test(p.file)) throw new NotFoundException();
+    if (!/^(master|\d{3,4}p)\.m3u8$|^\d{3,4}p_\d{4,}\.ts$|^poster\.jpg$/.test(p.file)) throw new NotFoundException();
     if (!checkLink(`${p.version}:${p.user}`, Number(p.expires), p.signature)) throw new ForbiddenException('This video link has expired. Open the lesson again.');
     const key = `hls/${parse(uuid, p.version)}/${p.file}`;
     if (p.file.endsWith('.m3u8')) {
@@ -320,6 +338,6 @@ export class MediaController {
     }
     const length = await this.storage.size(key).catch(() => { throw new NotFoundException(); });
     res.header('cache-control', 'private, max-age=7200');
-    return new StreamableFile(this.storage.read(key), { type: 'video/mp2t', length });
+    return new StreamableFile(this.storage.read(key), { type: p.file === 'poster.jpg' ? 'image/jpeg' : 'video/mp2t', length });
   }
 }
