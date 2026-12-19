@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LearnHub trial dashboards</title>
+<meta name="claude:search" content="A click-through preview of the LearnHub school platform: the public website, the dashboards of six roles and the student phone app. People choose a dashboard, then press its menu links to move between pictures of the real screens, filled with invented data. Navy and orange, like a product tour or demo walkthrough.">
+<style>
+:root{color-scheme:light dark;--field:light-dark(#001f54,#00143a);--bg:light-dark(#fff,#071226);--ink:light-dark(#0d1b36,#edf2fc);--soft:light-dark(#4d5a75,#aab7d1);--line:light-dark(#c9d1e0,#2b3d63);--hot:#ff7a00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+header,main,footer{padding-inline:max(4vw,16px)}
+header{background:var(--field);color:#fff;padding-block:28px 0}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.05;margin:0 0 8px}
+header p{max-width:66ch;margin:0 0 20px;color:#d6e0f5}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav button{font:inherit;font-weight:700;min-height:46px;padding:8px 16px;border:0;border-radius:8px 8px 0 0;background:transparent;color:#fff;cursor:pointer}
+nav button:hover{background:#ffffff1f}
+nav button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+main{padding-block:20px 40px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:14px}
+.bar label{display:grid;gap:4px;font-weight:700;flex:0 1 340px}
+select,.bar button{font:inherit;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.bar button{font-weight:700;cursor:pointer}
+#note{margin:0;color:var(--soft);flex:1 1 260px}
+#stage{position:relative;border:1.5px solid var(--line);border-radius:8px;overflow:hidden;max-width:1280px;margin-inline:auto;background:#f3f5f9}
+#stage.phone{max-width:390px;border:10px solid #10182b;border-radius:36px}
+#stage img{display:block;width:100%;height:auto}
+#stage button{position:absolute;padding:0;border:0;border-radius:6px;background:transparent;cursor:pointer}
+#stage button:hover,#stage.show button{background:#ff7a0040;box-shadow:0 0 0 2px var(--hot)}
+#wait{padding:60px 20px;margin:0;text-align:center;color:#0d1b36}
+footer{padding-block:24px 40px;border-top:1.5px solid var(--line);color:var(--soft)}
+footer p{max-width:72ch;margin:0 0 8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>LearnHub trial dashboards</h1>
+  <p>Choose a dashboard, then press its menu to move around, as you would in the real system.</p>
+  <nav id="groups" aria-label="Dashboards"></nav>
+</header>
+<main>
+  <div class="bar">
+    <label for="page">Page<select id="page"></select></label>
+    <button id="back" type="button">Previous page</button>
+    <button id="next" type="button">Next page</button>
+    <p id="note"></p>
+  </div>
+  <div id="stage" aria-live="polite"><p id="wait">Loading the pictures…</p></div>
+</main>
+<footer>
+  <p>These are pictures of the working system, taken from a test copy. The people, results and payments in them are invented.</p>
+  <p>Menu links work here. Forms, searches, videos and tests do not; try those in LearnHub itself on your computer.</p>
+</footer>
+<script>
+{
+  const GROUPS = { SITE: 'Public website', MAIN_ADMIN: 'Main Administrator', HEAD_OF_SCHOOL: 'Head of School', ACCOUNTANT: 'Accountant', STUDENT_AFFAIRS: 'Student Affairs', TEACHER: 'Teacher', STUDENT: 'Student', APP: 'Phone app' };
+  const $ = (id) => document.getElementById(id);
+  const narrow = matchMedia('(max-width: 640px)');
+  let group = 'MAIN_ADMIN';
+  let at = 0;
+  const slug = (g, s) => `${g}${s.path ? `-${s.path}` : ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const load = (g) => window.screens?.[g] ? Promise.resolve() : new Promise((ok, bad) => { const s = document.createElement('script'); s.src = `${g}.js`; s.onload = ok; s.onerror = bad; document.body.append(s); });
+  $('groups').innerHTML = Object.entries(GROUPS).map(([k, v]) => `<button type="button" data-g="${k}">${v}</button>`).join('');
+
+  function target(to) {
+    const role = /^\/portal\/@(.+)$/.exec(to)?.[1];
+    if (role) return [role, ''];
+    if (group === 'APP') return ['APP', to];
+    const portal = /^\/portal(?:\/(.*))?$/.exec(to);
+    if (portal) return [group, portal[1] ?? ''];
+    return ['SITE', to.slice(1)];
+  }
+  function draw() {
+    const list = window.screens[group];
+    const s = list[at];
+    const view = group === 'APP' || narrow.matches ? s.small : s.wide;
+    const stage = $('stage');
+    stage.className = group === 'APP' ? 'phone' : '';
+    const img = new Image();
+    img.src = view.image;
+    img.alt = `${GROUPS[group]}: ${s.title}`;
+    stage.replaceChildren(img);
+    for (const l of view.links) {
+      const [g, path] = target(l.to);
+      if (g === group && !list.some((x) => x.path === path)) continue;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('aria-label', l.name);
+      ['left', 'top', 'width', 'height'].forEach((k, i) => { b.style[k] = `${l.box[i] * 100}%`; });
+      b.onclick = () => go(g, path);
+      stage.append(b);
+    }
+    $('page').replaceChildren(...list.map((x, i) => new Option(x.title, i, false, i === at)));
+    $('back').disabled = at === 0;
+    $('next').disabled = at === list.length - 1;
+    $('note').textContent = group === 'APP' ? 'The student app for Android and iPhone.' : narrow.matches ? 'Shown as it looks on a phone.' : 'Shown as it looks on a computer.';
+    for (const b of $('groups').children) b.setAttribute('aria-pressed', b.dataset.g === group);
+    const hash = `#${slug(group, s)}`;
+    if (location.hash !== hash) location.hash = hash;
+  }
+  async function go(g, path) {
+    try { await load(g); } catch { $('note').textContent = 'These pictures did not load. Check your connection and try again.'; return; }
+    group = g;
+    at = Math.max(0, window.screens[g].findIndex((s) => s.path === path));
+    draw();
+    if (scrollY > $('stage').offsetTop) $('stage').scrollIntoView();
+  }
+  async function route() {
+    const h = location.hash.slice(1);
+    const g = Object.keys(GROUPS).sort((a, b) => b.length - a.length).find((k) => { const n = slug(k, {}); return h === n || h.startsWith(`${n}-`); }) ?? 'MAIN_ADMIN';
+    if (window.screens?.[group]?.[at] && `${slug(group, window.screens[group][at])}` === h) return;
+    try { await load(g); } catch { return go(g, ''); }
+    go(g, window.screens[g].find((s) => slug(g, s) === h)?.path ?? window.screens[g][0].path);
+  }
+  $('groups').onclick = (e) => { const g = e.target.dataset.g; if (g) go(g, g === 'APP' ? 'home' : ''); };
+  $('page').onchange = (e) => { at = Number(e.target.value); draw(); };
+  $('back').onclick = () => { at--; draw(); };
+  $('next').onclick = () => { at++; draw(); };
+  // A press next to a link shows where the links are.
+  $('stage').onclick = (e) => { if (e.target.tagName === 'IMG') { $('stage').classList.add('show'); setTimeout(() => $('stage').classList.remove('show'), 900); } };
+  narrow.onchange = draw;
+  addEventListener('hashchange', route);
+  route();
+}
+</script>
+</body>
+</html>

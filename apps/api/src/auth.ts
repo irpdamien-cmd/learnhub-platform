@@ -255,12 +255,12 @@ export class AuthController {
       select: {
         id: true, email: true, fullName: true, phone: true, role: true, mfaEnabled: true,
         school: { select: { id: true, name: true, kind: true } },
-        student: { select: { id: true, status: true, registrationNumber: true } },
+        student: { select: { id: true, status: true, registrationNumber: true, school: { select: { id: true, name: true, kind: true } } } },
         application: { select: { id: true, status: true } },
       },
     });
     const session = await this.db.session.findUniqueOrThrow({ where: { id: me.sessionId }, select: { mfaPassed: true } });
-    return { ...user, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
+    return { ...user, school: user.school ?? user.student?.school ?? null, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
   }
 
   @BeforeMfa() @Post('logout') @HttpCode(204)
