@@ -8,33 +8,43 @@ import { answerText, keyValue, Player } from './student';
 
 const KINDS = ['VIDEO', 'PRESENTATION', 'NOTES', 'TEXTBOOK', 'EXERCISE', 'REVISION', 'EXAM_PREP', 'OTHER'];
 
-/** The subjects this teacher was given, with their chapters. */
+/** The subjects this teacher was given, with their chapters. The Main Administrator gets every subject. */
 function useSubjects() {
+  const all = useMe().me.role === 'MAIN_ADMIN';
   const classes = useGet<any[]>('/classes');
   const catalogue = useGet('/catalogue');
   const ids = new Set(classes.data?.flatMap((c) => c.assignments.map((a: any) => a.subject.id)));
-  return { classes: classes.data ?? [], subjects: (catalogue.data?.subjects ?? []).filter((s: any) => ids.has(s.id)) as any[], terms: (catalogue.data?.years.find((y: any) => y.current)?.terms ?? []) as any[], ready: !!classes.data && !!catalogue.data, reload: catalogue.reload };
+  return { classes: classes.data ?? [], subjects: (catalogue.data?.subjects ?? []).filter((s: any) => all || ids.has(s.id)) as any[], terms: (catalogue.data?.years.find((y: any) => y.current)?.terms ?? []) as any[], ready: !!classes.data && !!catalogue.data, reload: catalogue.reload };
 }
 
 // ── Materials ──
 
 export function Materials() {
   const { me } = useMe();
+  const [adding, setAdding] = useState('');
+  if (me.role === 'MAIN_ADMIN') {
+    const view = <Tabs label="View" value={adding} onChange={setAdding} items={[['', 'Approve lessons'], ['1', 'Add lessons']]} />;
+    return adding ? <Chapters view={view} /> : <Approvals view={view} />;
+  }
   return me.permissions.includes('content.create') && !me.permissions.includes('content.approve') ? <Chapters /> : <Approvals />;
 }
 
-/** The teacher's board: each chapter holds its video first, then its notes and materials. */
-function Chapters() {
+/** The writing board of a teacher or the Main Administrator: each chapter holds its video first, then its notes and materials. */
+function Chapters({ view }: { view?: React.ReactNode }) {
+  const { me } = useMe();
   const { subjects, ready, reload } = useSubjects();
-  const q = useGet<any[]>('/content');
   const [chosen, setSubject] = useState('');
   const subject = subjects.find((s) => s.id === chosen) ?? subjects[0];
+  const q = useGet<any[]>(subject ? `/content?subject=${subject.id}` : null);
+  const reviewer = me.permissions.includes('content.approve');
   return (
     <Page title="Videos and materials" intro="For each chapter, add the video first, then its notes and other materials. Students see them after a head teacher approves them."
       actions={subject && <Pop kind="quiet" label="Add a chapter" title={`Add a chapter to ${subject.name}`}>{(close) => <Form button="Add chapter" done="Chapter added" fields={[{ name: 'title', label: 'Title of the chapter', wide: true }]} run={async (v) => { await api('POST', '/content/chapters', { subjectId: subject.id, title: v.title }); await reload(); close(); }} />}</Pop>}>
+      {view}
       {!ready ? <p className="loading" role="status">Loading…</p> : !subject ? <p className="empty">The head teacher has not given you a subject yet.</p> : (
         <>
-          <Tabs label="Subject" value={subject.id} onChange={setSubject} items={subjects.map((s) => [s.id, s.name])} />
+          {view ? <label className="field max-w-prose">Subject<select value={subject.id} onChange={(e) => setSubject(e.target.value)}>{subjects.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+            : <Tabs label="Subject" value={subject.id} onChange={setSubject} items={subjects.map((s) => [s.id, s.name])} />}
           <Load q={q}>{(rows) => subject.chapters.length === 0 ? <p className="empty">Add the first chapter of {subject.name}.</p> : subject.chapters.map((c: any) => {
             const mine = rows.filter((m) => m.chapterId === c.id);
             const videos = mine.filter((m) => m.kind === 'VIDEO');
@@ -43,9 +53,9 @@ function Chapters() {
               <section key={c.id} className="chapter" aria-label={`Chapter ${c.number}`}>
                 <header><h2>Chapter {c.number}: {c.title}</h2><div className="row"><NewMaterial subject={subject} chapter={c} video done={q.reload} /><NewMaterial subject={subject} chapter={c} done={q.reload} /></div></header>
                 <h3>Video lesson</h3>
-                {videos.length ? videos.map((m) => <MaterialCard key={m.id} m={m} author reviewer={false} reload={q.reload} />) : <p className="empty">No video yet. Students look for it first.</p>}
+                {videos.length ? videos.map((m) => <MaterialCard key={m.id} m={m} author reviewer={reviewer} reload={q.reload} />) : <p className="empty">No video yet. Students look for it first.</p>}
                 <h3>Notes and materials</h3>
-                {papers.length ? papers.map((m) => <MaterialCard key={m.id} m={m} author reviewer={false} reload={q.reload} />) : <p className="empty">No notes yet.</p>}
+                {papers.length ? papers.map((m) => <MaterialCard key={m.id} m={m} author reviewer={reviewer} reload={q.reload} />) : <p className="empty">No notes yet.</p>}
               </section>
             );
           })}</Load>
@@ -55,7 +65,7 @@ function Chapters() {
   );
 }
 
-function Approvals() {
+function Approvals({ view }: { view?: React.ReactNode }) {
   const { me } = useMe();
   const author = me.permissions.includes('content.create');
   const reviewer = me.permissions.includes('content.approve');
@@ -63,6 +73,7 @@ function Approvals() {
   const q = useGet<any[]>(`/content${waiting ? '?waiting=1' : ''}`);
   return (
     <Page title="Videos and materials" intro="Open each file before you decide. Students see a lesson as soon as you approve it.">
+      {view}
       <Tabs label="Show" value={waiting} onChange={setWaiting} items={[['1', 'Waiting for approval'], ['', 'All materials']]} />
       <Load q={q} empty={waiting ? 'Nothing is waiting for approval.' : 'No material yet.'}>{(rows) => rows.map((m) => <MaterialCard key={m.id} m={m} author={author} reviewer={reviewer} reload={q.reload} />)}</Load>
     </Page>
@@ -71,11 +82,14 @@ function Approvals() {
 
 function NewMaterial({ subject, chapter, video = false, done }: { subject: any; chapter: any; video?: boolean; done: () => Promise<void> }) {
   const [percent, setPercent] = useState<number | null>(null);
+  const admin = useMe().me.role === 'MAIN_ADMIN';
+  const schools = useGet<any[]>(admin ? '/admin/schools' : null);
   return (
     <Pop kind={video ? '' : 'quiet'} label={video ? 'Add video' : 'Add notes or materials'} title={`${video ? 'Add a video' : 'Add notes or materials'} to chapter ${chapter.number}: ${chapter.title}`}>{(close) => (
       <>
         <Form button={video ? 'Upload video' : 'Upload file'} fields={[
           ...(video ? [] : [{ name: 'kind', label: 'Type', type: 'select' as const, options: KINDS.filter((k) => k !== 'VIDEO').map((k) => [k, word(k)] as [string, string]) }]),
+          ...(admin ? [{ name: 'schoolId', label: 'For which students?', type: 'select' as const, wide: true, options: (schools.data ?? []).map((s) => [s.id, s.kind === 'OWN' ? `${s.name}, and every partner school` : `${s.name} only`] as [string, string]) }] : []),
           { name: 'title', label: 'Title', wide: video }, { name: 'objective', label: 'What will students be able to do after it?', type: 'textarea' },
           { name: 'file', label: video ? 'Video file' : 'File', type: 'file', accept: video ? 'video/mp4,video/webm' : '.pdf,.docx,.pptx', hint: video ? 'MP4 or WebM.' : 'PDF, Word or PowerPoint.', wide: true },
           { name: 'description', label: 'More about it', type: 'textarea', required: false },
@@ -99,7 +113,9 @@ function NewMaterial({ subject, chapter, video = false, done }: { subject: any; 
   );
 }
 
-function MaterialCard({ m, author, reviewer, reload }: { m: any; author: boolean; reviewer: boolean; reload: () => Promise<void> }) {
+function MaterialCard({ m, author: writes, reviewer, reload }: { m: any; author: boolean; reviewer: boolean; reload: () => Promise<void> }) {
+  const own = m.authorId === useMe().me.id;
+  const author = writes && own;
   const [percent, setPercent] = useState<number | null>(null);
   const [preview, setPreview] = useState<{ kind: string; url: string | null; mime?: string; state?: string } | null>(null);
   const last = m.versions[0];
@@ -124,7 +140,8 @@ function MaterialCard({ m, author, reviewer, reload }: { m: any; author: boolean
           }} /></label>
         )}
         {author && last?.status === 'DRAFT' && <Submit send={send} />}
-        {reviewer && last?.status === 'SUBMITTED' && <><Act kind="" label="Approve and publish" confirm="Students of this subject see it at once." run={() => review({ decision: 'APPROVE' })} done="Published" /><Act kind="danger" label="Send back" ask="What should the teacher correct?" run={(reason) => review({ decision: 'REJECT', reason })} done="Sent back to the teacher" /></>}
+        {own && reviewer && last?.status === 'SUBMITTED' && <p className="soft">Another person, such as the head teacher, must approve your own lesson.</p>}
+        {reviewer && !own && last?.status === 'SUBMITTED' && <><Act kind="" label="Approve and publish" confirm="Students of this subject see it at once." run={() => review({ decision: 'APPROVE' })} done="Published" /><Act kind="danger" label="Send back" ask="What should the teacher correct?" run={(reason) => review({ decision: 'REJECT', reason })} done="Sent back to the teacher" /></>}
         {reviewer && m.publishedId && <Act label={m.archived ? 'Show to students' : 'Hide from students'} run={async () => { await api('PATCH', `/content/${m.id}`, { archived: !m.archived }); await reload(); }} />}
       </div>
       {preview && (preview.kind === 'VIDEO' ? (preview.url ? <Player url={preview.url} /> : <p className="note wait">The video is not ready yet. Try again in a few minutes.</p>)

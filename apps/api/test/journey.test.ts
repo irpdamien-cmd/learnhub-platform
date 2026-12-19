@@ -293,6 +293,23 @@ describe('teaching', () => {
     assert.equal(material.publishedId, v1.body.id);
   });
 
+  test('the Main Administrator adds a chapter and a lesson, and somebody else approves it', async () => {
+    const a = w.as.admin;
+    const chapter = await a.post('/content/chapters', { subjectId: w.subjects.MATH001, title: 'Added by the administrator' });
+    ok(chapter, 201);
+    const m = await a.post('/content', { subjectId: w.subjects.MATH001, chapterId: chapter.body.id, kind: 'NOTES', title: 'Office notes', objective: 'Read' });
+    ok(m, 201);
+    assert.equal(m.body.shared, true);
+    const v = await a.upload(`/content/${m.body.id}/versions`, PDF, 'a.pdf');
+    ok(v, 201);
+    ok(await a.post(`/content/${m.body.id}/submit`));
+    ok(await a.post(`/content/versions/${v.body.id}/review`, { decision: 'APPROVE' }), 403);
+    ok(await w.as.head.post(`/content/versions/${v.body.id}/review`, { decision: 'APPROVE' }));
+    assert.ok((await pupil.me.get('/library')).body.some((x: any) => x.id === m.body.id));
+    assert.ok((await a.get(`/content?subject=${w.subjects.MATH001}`)).body.some((x: any) => x.id === m.body.id));
+    ok(await a.patch(`/content/${m.body.id}`, { archived: true }));
+  });
+
   test('a student of another combination does not see the material', async () => {
     const meg = await db.combination.findUniqueOrThrow({ where: { code: 'HEL' } });
     await db.student.update({ where: { id: outsider.studentId }, data: { combinationId: meg.id } });

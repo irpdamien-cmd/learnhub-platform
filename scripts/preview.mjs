@@ -1,12 +1,13 @@
 // Makes a click-through preview from pictures of the working system with invented data: node scripts/preview.mjs [app]
-// The result is in .data/preview and can be opened without the server.
+// The result is in .data/preview: open website.html or app.html there. They work without the server.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createReadStream, existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, request } from 'node:http';
 import { extname, join } from 'node:path';
 import { chromium, devices } from '@playwright/test';
 import pg from 'pg';
 import { PAGES } from '../e2e/helpers.ts';
+import { writePages } from './preview-pages.mjs';
 import { root, startStack } from './stack.mjs';
 
 const out = join(root, '.data/preview');
@@ -60,6 +61,12 @@ try {
         await page.locator('h1').first().waitFor();
         await page.getByText('Loading…').first().waitFor({ state: 'detached' });
         await page.waitForLoadState('networkidle');
+        // The administrator's page opens on approvals. The picture shows where lessons are added.
+        if (group === 'MAIN_ADMIN' && s.path === 'materials') {
+          await page.getByRole('button', { name: 'Add lessons' }).click();
+          await page.getByLabel('Subject').selectOption({ label: 'Mathematics' });
+          await page.getByRole('region', { name: 'Chapter 1' }).locator('.panel').first().waitFor();
+        }
         s.title ??= s.path === '' ? 'Home' : (await page.locator('h1').first().innerText()).trim();
         const image = await picture(page, true);
         // Where each link sits on the picture, in parts of its width and height.
@@ -158,7 +165,7 @@ try {
     await button('My fees').waitFor();
   }
   save('APP', screens);
-  copyFileSync(join(root, 'scripts/preview.html'), join(out, 'index.html'));
+  writePages(out);
 } finally {
   await browser.close();
   server.close();

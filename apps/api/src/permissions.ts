@@ -47,7 +47,7 @@ export type Permission = (typeof RESERVED)[number] | (typeof GRANTABLE)[number];
 
 /** Starting point. The Main Administrator can change it in settings, except for reserved ones. */
 export const DEFAULTS: Record<RoleName, readonly Permission[]> = {
-  MAIN_ADMIN: [...RESERVED, ...GRANTABLE.filter((p) => p !== 'learn' && p !== 'content.create' && p !== 'assessments.create')],
+  MAIN_ADMIN: [...RESERVED, ...GRANTABLE.filter((p) => p !== 'learn' && p !== 'assessments.create')],
   HEAD_OF_SCHOOL: [
     'calendar.manage', 'classes.manage', 'teachers.view', 'students.view', 'finance.totals', 'content.approve',
     'integrity.review', 'attendance.view', 'timetable.manage', 'marks.view', 'reports.prepare', 'reports.approve',

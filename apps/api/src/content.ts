@@ -111,11 +111,17 @@ export class ContentController {
     return material;
   }
 
+  /** A teacher writes for the subjects they were given. The Main Administrator may write for every subject. */
+  private async mayWrite(me: CurrentUser, subjectId: string) {
+    if (me.role === 'MAIN_ADMIN') return;
+    if (!(await this.db.teacherAssignment.findFirst({ where: { teacherId: me.id, subjectId } }))) throw new ForbiddenException('You are not assigned to this subject');
+  }
+
   @Need('content.create', 'content.approve') @Get()
-  async list(@Me() me: CurrentUser, @Query('waiting') waiting?: string) {
+  async list(@Me() me: CurrentUser, @Query('waiting') waiting?: string, @Query('subject') subject?: string) {
     const reviewer = me.permissions.has('content.approve');
     const rows = await this.db.material.findMany({
-      where: { ...(reviewer ? inSchool(me) : { authorId: me.id }), ...(waiting ? { versions: { some: { status: 'SUBMITTED' } } } : {}) },
+      where: { ...(reviewer ? inSchool(me) : { authorId: me.id }), ...(waiting ? { versions: { some: { status: 'SUBMITTED' } } } : {}), ...(subject ? { subjectId: parse(uuid, subject) } : {}) },
       orderBy: { createdAt: 'desc' }, take: 200,
       include: { subject: { select: { code: true, name: true } }, chapter: { select: { number: true, title: true } }, school: { select: { name: true } }, versions: { select: versionView, orderBy: { version: 'desc' } } },
     });
@@ -123,11 +129,11 @@ export class ContentController {
     return rows.map((r) => ({ ...r, author: authors.get(r.authorId) ?? '', versions: r.versions.map(plain) }));
   }
 
-  /** A teacher adds the next chapter of a subject they teach. The number stays in order. */
+  /** Adds the next chapter of a subject. The number stays in order. */
   @Need('content.create') @Post('chapters')
   async addChapter(@Me() me: CurrentUser, @Body() body: unknown) {
     const input = parse(z.object({ subjectId: uuid, title: text(150) }), body);
-    if (!(await this.db.teacherAssignment.findFirst({ where: { teacherId: me.id, subjectId: input.subjectId } }))) throw new ForbiddenException('You are not assigned to this subject');
+    await this.mayWrite(me, input.subjectId);
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${input.subjectId}::uuid FOR UPDATE`;
       const same = await tx.chapter.findFirst({ where: { subjectId: input.subjectId, title: { equals: input.title, mode: 'insensitive' } } });
@@ -141,11 +147,13 @@ export class ContentController {
 
   @Need('content.create') @Post()
   async create(@Me() me: CurrentUser, @Body() body: unknown) {
-    const input = parse(z.object({ subjectId: uuid, chapterId: uuid, kind: z.enum(KINDS), title: text(150), objective: text(500), description: text(2000).optional(), downloadable: z.boolean().default(false) }), body);
+    const { schoolId, ...input } = parse(z.object({ schoolId: uuid.optional(), subjectId: uuid, chapterId: uuid, kind: z.enum(KINDS), title: text(150), objective: text(500), description: text(2000).optional(), downloadable: z.boolean().default(false) }), body);
     if (input.kind === 'VIDEO' && input.downloadable) throw new BadRequestException('Video lessons are for streaming only');
-    if (!(await this.db.teacherAssignment.findFirst({ where: { teacherId: me.id, subjectId: input.subjectId } }))) throw new ForbiddenException('You are not assigned to this subject');
+    await this.mayWrite(me, input.subjectId);
     if (!(await this.db.chapter.findFirst({ where: { id: input.chapterId, subjectId: input.subjectId } }))) throw new BadRequestException('Choose a chapter of this subject');
-    const school = await this.db.school.findUniqueOrThrow({ where: { id: me.schoolId! } });
+    // Only someone who works for all schools chooses the school.
+    const school = await this.db.school.findFirst({ where: me.schoolId ? { id: me.schoolId } : schoolId ? { id: schoolId } : { kind: 'OWN', active: true }, orderBy: { createdAt: 'asc' } });
+    if (!school) throw new BadRequestException('Choose a school');
     // LearnHub's own lessons reach every school. Another school's lessons stay with that school.
     return this.db.material.create({ data: { ...input, description: input.description ?? null, authorId: me.id, schoolId: school.id, shared: school.kind === 'OWN' } });
   }

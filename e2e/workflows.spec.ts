@@ -359,6 +359,38 @@ test('the student signs the agreement, adds a photo, and the office downloads th
   expect(form.suggestedFilename()).toMatch(/\.pdf$/);
 });
 
+test('the Main Administrator adds a teacher and a lesson', async ({ browser }) => {
+  const admin = await as(browser, 'MAIN_ADMIN');
+  await admin.goto('/portal/staff');
+  await admin.getByRole('button', { name: 'Add a person' }).click();
+  const person = admin.getByRole('dialog');
+  await person.getByLabel('Full name').fill('Demo New Teacher');
+  await person.getByLabel('Email').fill('new.teacher@demo.learnhub.test');
+  await person.getByLabel('Role').selectOption('TEACHER');
+  await person.getByLabel(/^School/).selectOption({ label: 'LearnHub' });
+  await person.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(admin.getByRole('row', { name: /Demo New Teacher/ })).toContainText('Never');
+
+  await admin.goto('/portal/materials');
+  await admin.getByRole('button', { name: 'Add lessons' }).click();
+  await admin.getByLabel('Subject').selectOption({ label: 'Geography' });
+  await admin.getByRole('button', { name: 'Add a chapter' }).click();
+  await admin.getByRole('dialog').getByLabel('Title of the chapter').fill('Maps');
+  await admin.getByRole('dialog').getByRole('button', { name: 'Add chapter' }).click();
+  await admin.getByRole('region', { name: /^Chapter/ }).filter({ hasText: 'Maps' }).getByRole('button', { name: 'Add notes or materials' }).click();
+  const form = admin.getByRole('dialog');
+  await form.getByLabel('Type').selectOption('NOTES');
+  await form.getByLabel('For which students?').selectOption({ index: 1 });
+  await form.getByLabel('Title').fill('Reading a map');
+  await form.getByLabel(/What will students/).fill('Read a map');
+  await form.getByLabel('File', { exact: true }).setInputFiles(PDF);
+  await form.getByRole('button', { name: 'Upload file' }).click();
+  const card = admin.locator('.panel', { hasText: 'Reading a map' });
+  await card.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(card.getByText(/must approve your own lesson/)).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Approve and publish' })).toHaveCount(0);
+});
+
 test('the Main Administrator shares a document with a teacher', async ({ browser }) => {
   const admin = await as(browser, 'MAIN_ADMIN');
   await admin.goto('/portal/documents');
