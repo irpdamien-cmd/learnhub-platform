@@ -1,7 +1,7 @@
 {
  "area": "Browser workflows, pages and accessibility",
- "ranAt": "2026-12-19T18:28:51.348Z",
- "passed": 64,
+ "ranAt": "2026-12-19T19:22:16.761Z",
+ "passed": 63,
  "failed": 2,
  "cases": [
   {
@@ -30,7 +30,7 @@
   },
   {
    "name": "website /learning light (computer)",
-   "ok": true
+   "ok": false
   },
   {
    "name": "website /learning light (phone)",
@@ -106,7 +106,7 @@
   },
   {
    "name": "HEAD_OF_SCHOOL pages light (phone)",
-   "ok": false
+   "ok": true
   },
   {
    "name": "ACCOUNTANT pages light (computer)",
@@ -262,10 +262,6 @@
   },
   {
    "name": "a visitor registers, confirms the email and sends an application (computer)",
-   "ok": true
-  },
-  {
-   "name": "Student Affairs checks the documents and approves (computer)",
    "ok": false
   }
  ],

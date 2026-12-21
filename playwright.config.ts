@@ -7,7 +7,7 @@ export default defineConfig({
   outputDir: 'test-results/browser',
   timeout: 180_000,
   expect: { timeout: 10_000 },
-  workers: 3,
+  workers: Number(process.env.E2E_WORKERS ?? 3), // a busy computer needs fewer
   reporter: [['line'], ['json', { outputFile: 'test-results/browser/report.json' }]],
   use: {
     baseURL: process.env.WEB_ORIGIN ?? 'http://localhost:3000',

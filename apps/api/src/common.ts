@@ -11,7 +11,7 @@ import type { Permission } from './permissions.js';
 @Injectable()
 export class Db extends PrismaClient implements OnModuleDestroy {
   constructor() {
-    super({ adapter: new PrismaPg({ connectionString: config.DATABASE_URL, max: config.API_PROCESSES > 1 ? 10 : 20 }) });
+    super({ adapter: new PrismaPg({ connectionString: config.DATABASE_URL, max: config.API_PROCESSES > 1 ? 10 : 20 }), transactionOptions: { maxWait: 10_000, timeout: 20_000 } }); // the usual 2 and 5 seconds refuse work on a busy computer
   }
   async onModuleDestroy(): Promise<void> {
     await this.$disconnect();

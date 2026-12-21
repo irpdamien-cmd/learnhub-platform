@@ -59,6 +59,10 @@ export class ErrorFilter implements ExceptionFilter {
     if (e.code === 'P2002') return send(409, { message: 'This already exists' });
     if (e.code === 'P2003') return send(400, { message: 'A linked record does not exist' });
     if (e.code === 'P2025') return send(404, { message: 'Not found' });
+    if (e.code === 'P2028') {
+      this.log.warn(`${request.id} ${request.method} ${request.url.split('?')[0]}: transaction took too long`);
+      return send(503, { message: 'LearnHub is very busy. Nothing was saved. Please try again in a minute.' });
+    }
     if (e.statusCode && e.statusCode >= 400 && e.statusCode < 500) return send(e.statusCode, { message: e.message ?? 'Request not accepted' });
     // Details go to the server log only. The reference lets support find them.
     this.log.error(`${request.id} ${request.method} ${request.url.split('?')[0]}: ${error instanceof Error ? error.stack : String(error)}`);

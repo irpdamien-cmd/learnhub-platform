@@ -1,6 +1,6 @@
 // Browser tests on a fresh copy of the system: node scripts/e2e.mjs [playwright options]
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { record } from './record.mjs';
 import { root, startStack } from './stack.mjs';
@@ -19,6 +19,8 @@ try {
     record('browser', 'Browser workflows, pages and accessibility', started, cases.filter((c) => !c.skipped).map(({ name, ok }) => ({ name, ok })), { note: 'Run in Microsoft Edge at computer and phone size. Accessibility rules: WCAG 2.2 A and AA, automatic checks only.' });
   }
 } finally {
+  // The copy is deleted with its logs, so the last server log stays here for a failed check.
+  copyFileSync(join(stack.folder, 'api.log'), join(root, '.data/last-api.log'));
   await stack.stop();
 }
 process.exit(code);
