@@ -90,7 +90,7 @@ export const isSettingKey = (key: string): key is SettingKey => Object.hasOwn(SE
 
 /** Keys anyone may read, used by the public website and student pages. */
 export const PUBLIC_SETTINGS: SettingKey[] = [
-  'institution.name', 'institution.email', 'institution.phones', 'institution.address', 'sessions.prices', 'sessions.block_hours', 'admission.documents',
+  'institution.name', 'institution.email', 'institution.phones', 'institution.address', 'sessions.prices', 'sessions.block_hours', 'admission.documents', 'video.first_choice',
 ];
 
 @Injectable()

@@ -45,8 +45,8 @@ export default function Account() {
   const [push, setPush] = useState('');
   return (
     <Screen>
-      <Card title="About you"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone ?? 'Not given'], ['School', me.school?.name], ['Student ID', me.student?.registrationNumber ?? 'Not given yet']]} /><T kind="soft">To correct your name or phone, write to your school.</T></Card>
-      <Photo />
+      <Card title="About you"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone ?? 'Not given'], ['School', me.school?.name], ...(me.role === 'STUDENT' ? [['Student ID', me.student?.registrationNumber ?? 'Not given yet'] as [string, string]] : [])]} /><T kind="soft">To correct your name or phone, write to your school.</T></Card>
+      {me.role === 'STUDENT' && <Photo />}
       <Card title="Notifications"><T>Get class reminders and results on this phone.</T><Button label="Turn on notifications" onPress={async () => setPush(PUSH[await enablePush()])} />{push !== '' && <Note>{push}</Note>}</Card>
       <Card title="Change password">
         <Field label="Password now" secureTextEntry autoComplete="current-password" value={current} onChangeText={setCurrent} />

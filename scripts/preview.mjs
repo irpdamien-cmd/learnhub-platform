@@ -134,6 +134,11 @@ try {
   await page.waitForTimeout(2500);
   await shot('video', 'Video lesson', { lessons: page.getByRole('button', { name: /back/i }) });
   await page.goBack();
+  await page.getByRole('link', { name: /A film from YouTube/ }).last().click();
+  await page.locator('iframe[src*="youtube"]').waitFor();
+  await page.waitForTimeout(6000);
+  await shot('youtube', 'Video lesson from YouTube', { lessons: page.getByRole('button', { name: /back/i }) });
+  await page.goBack();
   await tab('Tests');
   await button('Start').first().waitFor();
   await shot('tests', 'Tests', { exam: button('Start').first() });
@@ -156,13 +161,38 @@ try {
   await shot('timetable', 'Timetable');
   await tab('More');
   await button('My fees').waitFor();
-  await shot('more', 'More', { fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), papers: button('My papers'), account: button('My account'), login: button('Sign out') });
-  for (const [path, title, name, text] of [['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['papers', 'My papers', 'My papers', 'Registration form'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
+  await shot('more', 'More', { sessions: button('Personal sessions'), fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), papers: button('My papers'), account: button('My account'), login: button('Sign out') });
+  for (const [path, title, name, text] of [['sessions', 'Personal sessions', 'Personal sessions', 'Waiting for the teacher'], ['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['papers', 'My papers', 'My papers', 'Registration form'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
     await button(name).click();
     await page.getByText(text).filter({ visible: true }).first().waitFor();
-    await shot(path, title, { more: page.getByRole('button', { name: /back/i }) });
+    await shot(path, title, { more: page.getByRole('button', { name: /back/i }), ...(path === 'sessions' ? { book: button('Book a session') } : {}) });
+    if (path === 'sessions') {
+      await button('Book a session').click();
+      await page.getByLabel('Subject').selectOption({ index: 1 });
+      await page.getByLabel('Day').selectOption({ index: 1 });
+      await page.getByLabel(/^Starts at/).selectOption({ index: 1 });
+      await shot('book', 'Book a session', { sessions: page.getByRole('button', { name: /back/i }) });
+      await page.goBack();
+    }
     await page.goBack();
     await button('My fees').waitFor();
+  }
+  await button('Sign out').click();
+  await page.getByLabel('Email').fill('teacher@demo.learnhub.test');
+  await page.getByLabel('Password', { exact: true }).fill(stack.password);
+  await button('Sign in').click();
+  await button('Admit').first().waitFor();
+  await shot('teacher', 'Teacher: personal sessions');
+  await tab('Timetable');
+  await page.getByText(/^Week of/).waitFor();
+  await shot('teacher-timetable', 'Teacher: timetable');
+  // The menu of these two pages leads to the teacher's pages, not to the student's.
+  const { width, height } = page.viewportSize();
+  const teacher = screens.filter((s) => s.path.startsWith('teacher'));
+  for (const s of teacher) s.small.links = [];
+  for (const [name, to] of [['Sessions', 'teacher'], ['Timetable', 'teacher-timetable']]) {
+    const b = await page.getByRole('tab', { name }).boundingBox();
+    for (const s of teacher) s.small.links.push({ to, name, box: [b.x / width, b.y / height, b.width / width, b.height / height] });
   }
   save('APP', screens);
   writePages(out);

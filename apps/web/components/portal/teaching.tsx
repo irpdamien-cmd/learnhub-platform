@@ -1,8 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, ApiError, fmtDate, fmtDateTime, upload, useGet, word } from '@/lib/api';
-import { Act, Facts, Form, Load, notify, Page, Panel, Pop, Table, Tabs, Tag } from '../ui';
+import { Act, Facts, type Field, Form, Load, notify, Page, Panel, Pop, Table, Tabs, Tag } from '../ui';
+import { YouTube } from '../youtube';
 import { useMe } from './shell';
 import { answerText, keyValue, Player } from './student';
 
@@ -80,30 +81,50 @@ function Approvals({ view }: { view?: React.ReactNode }) {
   );
 }
 
+const TUBE: Field[] = [
+  { name: 'link', label: 'Address of the video on YouTube', wide: true, hint: 'Copy it from the Share button, for example https://youtu.be/… On YouTube, set the video to Unlisted, so that it does not appear in searches. Anyone who has the address can still watch it.' },
+  { name: 'minutes', label: 'Length in minutes', type: 'number', min: 0.1, step: 'any' },
+];
+const addTube = (id: string, v: any) => api('POST', `/content/${id}/youtube`, { link: v.link, minutes: v.minutes });
+
 function NewMaterial({ subject, chapter, video = false, done }: { subject: any; chapter: any; video?: boolean; done: () => Promise<void> }) {
+  const site = useGet(video ? '/public/site' : null);
+  const [picked, setWay] = useState('');
+  const way = video ? picked || site.data?.settings['video.first_choice'] || 'YOUTUBE' : 'UPLOAD';
+  const tube = way === 'YOUTUBE';
+  // The lesson is made once, even when the address of its video needs a correction.
+  const made = useRef<any>(null);
   const [percent, setPercent] = useState<number | null>(null);
   const admin = useMe().me.role === 'MAIN_ADMIN';
   const schools = useGet<any[]>(admin ? '/admin/schools' : null);
   return (
     <Pop kind={video ? '' : 'quiet'} label={video ? 'Add video' : 'Add notes or materials'} title={`${video ? 'Add a video' : 'Add notes or materials'} to chapter ${chapter.number}: ${chapter.title}`}>{(close) => (
       <>
-        <Form button={video ? 'Upload video' : 'Upload file'} fields={[
+        {video && <><Tabs label="Where the video is" value={way} onChange={setWay} items={[['YOUTUBE', 'From YouTube'], ['UPLOAD', 'Upload the file']]} /><p className="soft max-w-prose">{tube ? 'The video stays on YouTube and plays inside LearnHub. It uses none of our storage, so it suits most lessons.' : 'LearnHub keeps the video, and only our students can open it. It uses storage, so keep this for lessons that must stay private.'}</p></>}
+        <Form key={way} button={tube ? 'Add video' : video ? 'Upload video' : 'Upload file'} fields={[
           ...(video ? [] : [{ name: 'kind', label: 'Type', type: 'select' as const, options: KINDS.filter((k) => k !== 'VIDEO').map((k) => [k, word(k)] as [string, string]) }]),
           ...(admin ? [{ name: 'schoolId', label: 'For which students?', type: 'select' as const, wide: true, options: (schools.data ?? []).map((s) => [s.id, s.kind === 'OWN' ? `${s.name}, and every partner school` : `${s.name} only`] as [string, string]) }] : []),
           { name: 'title', label: 'Title', wide: video }, { name: 'objective', label: 'What will students be able to do after it?', type: 'textarea' },
-          { name: 'file', label: video ? 'Video file' : 'File', type: 'file', accept: video ? 'video/mp4,video/webm' : '.pdf,.docx,.pptx', hint: video ? 'MP4 or WebM.' : 'PDF, Word or PowerPoint.', wide: true },
+          ...(tube ? TUBE : [{ name: 'file', label: video ? 'Video file' : 'File', type: 'file' as const, accept: video ? 'video/mp4,video/webm' : '.pdf,.docx,.pptx', hint: video ? 'MP4 or WebM.' : 'PDF, Word or PowerPoint.', wide: true }]),
           { name: 'description', label: 'More about it', type: 'textarea', required: false },
           ...(video ? [] : [{ name: 'downloadable', label: 'Students may download it', type: 'checkbox' as const, wide: true }]),
-        ]} run={async ({ file, ...v }) => {
-          const made = await api('POST', '/content', { ...v, kind: video ? 'VIDEO' : v.kind, subjectId: subject.id, chapterId: chapter.id });
+        ]} run={async ({ file, link, minutes, ...v }) => {
+          made.current ??= await api('POST', '/content', { ...v, kind: video ? 'VIDEO' : v.kind, subjectId: subject.id, chapterId: chapter.id });
+          if (tube) {
+            await addTube(made.current.id, { link, minutes });
+            made.current = null;
+            notify('Added. Send it for approval when you are ready.');
+            await done();
+            return close();
+          }
           setPercent(0);
           try {
-            await upload(`/content/${made.id}/versions`, file, setPercent);
+            await upload(`/content/${made.current.id}/versions`, file, setPercent);
             notify('Uploaded. Send it for approval when you are ready.');
           } catch (e) {
             // The entry exists, so the teacher can try the file again from its card.
             notify(`The file was not uploaded: ${(e as Error).message} Try again with “Upload file” on its card.`, true);
-          } finally { setPercent(null); }
+          } finally { setPercent(null); made.current = null; }
           await done();
           close();
         }} />
@@ -117,7 +138,7 @@ function MaterialCard({ m, author: writes, reviewer, reload }: { m: any; author:
   const own = m.authorId === useMe().me.id;
   const author = writes && own;
   const [percent, setPercent] = useState<number | null>(null);
-  const [preview, setPreview] = useState<{ kind: string; url: string | null; mime?: string; state?: string } | null>(null);
+  const [preview, setPreview] = useState<{ kind: string; url: string | null; youtubeId?: string; mime?: string; state?: string } | null>(null);
   const last = m.versions[0];
   const send = async (exceptionReason?: string) => { await api('POST', `/content/${m.id}/submit`, exceptionReason ? { exceptionReason } : {}); await reload(); notify('Sent for approval'); };
   const review = async (body: object) => { await api('POST', `/content/versions/${last.id}/review`, body); await reload(); };
@@ -127,7 +148,7 @@ function MaterialCard({ m, author: writes, reviewer, reload }: { m: any; author:
       <p>{m.objective}</p>
       {last?.rejectionReason && last.status === 'REJECTED' && <p className="note bad">To correct: {last.rejectionReason}</p>}
       {last?.exceptionReason && <p className="note wait">The teacher asks for an exception on length: {last.exceptionReason}</p>}
-      {last && <p className="soft">File {last.version}: {last.fileName}, {(last.size / 1048576).toFixed(1)} MB{last.durationSeconds ? `, ${(last.durationSeconds / 60).toFixed(1)} minutes` : ''}, {fmtDate(last.createdAt)}. {['QUEUED', 'PROCESSING'].includes(last.videoState) && 'The video is being prepared for slow connections.'}{last.videoState === 'FAILED' && `The video could not be prepared: ${last.videoError}`}</p>}
+      {last && <p className="soft">File {last.version}: {last.youtubeId ? `${last.fileName} on YouTube` : `${last.fileName}, ${(last.size / 1048576).toFixed(1)} MB`}{last.durationSeconds ? `, ${(last.durationSeconds / 60).toFixed(1)} minutes` : ''}, {fmtDate(last.createdAt)}. {['QUEUED', 'PROCESSING'].includes(last.videoState) && 'The video is being prepared for slow connections.'}{last.videoState === 'FAILED' && `The video could not be prepared: ${last.videoError}`}</p>}
       <div className="row">
         {last && <button type="button" className="btn quiet" onClick={async () => { try { setPreview(preview ? null : await api('GET', `/content/versions/${last.id}/preview`)); } catch (e) { notify((e as Error).message, true); } }}>{preview ? 'Close file' : 'Open file'}</button>}
         {author && last?.status !== 'SUBMITTED' && (
@@ -139,12 +160,13 @@ function MaterialCard({ m, author: writes, reviewer, reload }: { m: any; author:
             try { await upload(`/content/${m.id}/versions`, file, setPercent); await reload(); notify('File uploaded. Send it for approval when you are ready.'); } catch (err) { notify((err as Error).message, true); } finally { setPercent(null); }
           }} /></label>
         )}
+        {author && m.kind === 'VIDEO' && last?.status !== 'SUBMITTED' && <Pop kind="quiet" label="Use a YouTube video" title={`YouTube video for ${m.title}`}>{(close) => <Form button="Use this video" done="Added. Send it for approval when you are ready." fields={TUBE} run={async (v) => { await addTube(m.id, v); await reload(); close(); }} />}</Pop>}
         {author && last?.status === 'DRAFT' && <Submit send={send} />}
         {own && reviewer && last?.status === 'SUBMITTED' && <p className="soft">Another person, such as the head teacher, must approve your own lesson.</p>}
         {reviewer && !own && last?.status === 'SUBMITTED' && <><Act kind="" label="Approve and publish" confirm="Students of this subject see it at once." run={() => review({ decision: 'APPROVE' })} done="Published" /><Act kind="danger" label="Send back" ask="What should the teacher correct?" run={(reason) => review({ decision: 'REJECT', reason })} done="Sent back to the teacher" /></>}
         {reviewer && m.publishedId && <Act label={m.archived ? 'Show to students' : 'Hide from students'} run={async () => { await api('PATCH', `/content/${m.id}`, { archived: !m.archived }); await reload(); }} />}
       </div>
-      {preview && (preview.kind === 'VIDEO' ? (preview.url ? <Player url={preview.url} /> : <p className="note wait">The video is not ready yet. Try again in a few minutes.</p>)
+      {preview && (preview.youtubeId ? <YouTube id={preview.youtubeId} title={m.title} /> : preview.kind === 'VIDEO' ? (preview.url ? <Player url={preview.url} /> : <p className="note wait">The video is not ready yet. Try again in a few minutes.</p>)
         : preview.mime === 'application/pdf' ? <iframe className="viewer" src={preview.url!} title={m.title} /> : <a href={preview.url!}>Download to open in Word or PowerPoint</a>)}
       {m.versions.length > 1 && <details><summary>Earlier files</summary><ul className="list">{m.versions.slice(1).map((v: any) => <li key={v.id}><span>File {v.version}: {v.fileName}</span><span className="row">{fmtDate(v.createdAt)}<Tag is={v.status} /></span></li>)}</ul></details>}
     </Panel>

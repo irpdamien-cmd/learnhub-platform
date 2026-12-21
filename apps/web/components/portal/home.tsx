@@ -60,9 +60,10 @@ function StudentHome({ d }: { d: any }) {
       <div className="cols">
         <Panel title="Next classes" actions={<Link href="/portal/timetable">Timetable</Link>}><Lessons items={d.lessons} /></Panel>
         <Panel title="Tests to do" actions={<Link href="/portal/tests">All tests</Link>}>{d.assessments.length ? <ul className="list">{d.assessments.map((a: any) => <li key={a.id}><span><strong>{a.title}</strong>, {a.subject.name}</span><span>Closes {fmtDateTime(a.closesAt)}</span></li>)}</ul> : <p className="empty">No test is waiting for you.</p>}</Panel>
+        <Panel title="Personal sessions" actions={<Link href="/portal/sessions">{d.sessions.length ? 'My sessions' : 'Book a session'}</Link>}>{d.sessions.length ? <ul className="list">{d.sessions.map((s: any) => <li key={s.id}><span><strong>{s.subject.name}</strong>, {fmtDateTime(s.startsAt)}</span><Tag is={s.status} /></li>)}</ul> : <p className="empty">Book two hours alone with one of your teachers.</p>}</Panel>
         <Panel title="Lessons finished" actions={<Link href="/portal/library">Lessons</Link>}><ul className="list">{d.progress.map((p: any) => <li key={p.id}><span>{p.name}</span><span className="row">{p.total ? <><progress value={p.done} max={p.total} aria-label={`${p.name} progress`} />{p.done} of {p.total}</> : <span className="soft">No lessons yet</span>}</span></li>)}</ul></Panel>
         <Panel title="Your results over time">{d.results.length ? <Bars label="Results over time" items={d.results.slice(-8).map((r: any) => [`${r.assessment.title}, ${fmtDate(r.submittedAt)}`, r.percentage])} format={(n) => `${n}%`} /> : <p className="empty">Your results appear here after your first test.</p>}</Panel>
-        <Panel title="Fees" actions={<Link href="/portal/fees">My fees</Link>}><p className="big-number">{money(d.account.balance)}</p><p>{d.account.next ? `Next: ${money(d.account.next.amount)} by ${fmtDate(d.account.next.dueOn)}.` : 'You have nothing to pay now.'}</p></Panel>
+        <Panel title="Fees" actions={<Link href="/portal/fees">My fees</Link>}><p className="big-number">{money(d.account.balance)}</p>{d.account.sessionsDue > 0 && <p>And {money(d.account.sessionsDue)} for personal sessions.</p>}<p>{d.account.next ? `Next: ${money(d.account.next.amount)} by ${fmtDate(d.account.next.dueOn)}.` : 'You have nothing to pay now.'}</p></Panel>
       </div>
     </>
   );
@@ -72,7 +73,7 @@ function TeacherHome({ d }: { d: any }) {
   return (
     <>
       <div className="cols">
-        <Waiting items={[[d.toGrade.reduce((n: number, g: any) => n + g.count, 0), 'Written answers to mark', 'assessments'], [d.unmarked.length, 'Classes without attendance', 'timetable'], [d.rejected.length, 'Materials to correct', 'materials']]} />
+        <Waiting items={[[d.sessionsWaiting, 'Personal sessions to admit', 'sessions'], [d.toGrade.reduce((n: number, g: any) => n + g.count, 0), 'Written answers to mark', 'assessments'], [d.unmarked.length, 'Classes without attendance', 'timetable'], [d.rejected.length, 'Materials to correct', 'materials']]} />
         <Panel title="Videos and materials" actions={<Link className="btn hot" href="/portal/materials">Open my chapters</Link>}><p>Add the video of each chapter first, then its notes and exercises. Students see them in the same order.</p></Panel>
         <Panel title="Next classes" actions={<Link href="/portal/timetable">Timetable</Link>}><Lessons items={d.lessons} /></Panel>
       </div>
@@ -86,7 +87,7 @@ function StaffHome({ d }: { d: any }) {
   return (
     <>
       <div className="cols">
-        <Waiting items={[[d.applications?.SUBMITTED, 'Applications to check', 'applications'], [d.claimsWaiting, 'Payments to confirm', 'payments'], [d.adjustmentsWaiting, 'Corrections to decide', 'corrections'], [d.contentWaiting, 'Materials to review', 'materials'], [d.integrityWaiting, 'Exams to review', 'exam-reviews'], [d.reportsWaiting, 'Reports to sign', 'reports']]} />
+        <Waiting items={[[d.applications?.SUBMITTED, 'Applications to check', 'applications'], [d.claimsWaiting, 'Payments to confirm', 'payments'], [d.adjustmentsWaiting, 'Corrections to decide', 'corrections'], [d.contentWaiting, 'Materials to review', 'materials'], [d.integrityWaiting, 'Exams to review', 'exam-reviews'], [d.reportsWaiting, 'Reports to sign', 'reports'], [d.sessionsWaiting, 'Personal sessions waiting for a teacher', 'sessions']]} />
         {d.students && <Panel title="Students" actions={<Link href="/portal/students">Students</Link>}><Facts items={Object.entries(d.students).map(([k, n]) => [word(k), String(n)])} />{d.schools !== null && <p>{d.schools} active schools</p>}{d.lessonsToday !== null && <p>{d.lessonsToday} classes today</p>}</Panel>}
         {d.byCombination && <Panel title="Active students by course"><Bars label="Active students by course" items={d.byCombination.map((c: any) => [c.code, c.count])} /></Panel>}
         {d.marks && <Panel title="Average result by subject">{d.marks.length ? <Table caption="Average result by subject" head={['Subject', 'Average', 'Passed']} empty="" rows={d.marks.map((m: any) => [m.subject, `${m.average}%`, `${m.passed} of ${m.total}`])} /> : <p className="empty">No test is marked yet.</p>}</Panel>}

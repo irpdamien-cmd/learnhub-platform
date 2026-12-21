@@ -34,6 +34,7 @@ test('a visitor registers, confirms the email and sends an application', async (
   await page.goto('/');
   await page.getByRole('button', { name: /^MCB/ }).click();
   await page.getByRole('link', { name: 'Apply for MCB' }).click();
+  await page.getByRole('radio', { name: /Private candidate/ }).check();
   await page.getByLabel('Full name').fill('Keza Example');
   await page.getByLabel('Email').fill(EMAIL);
   await page.getByLabel('Phone').fill('+250700000001');
@@ -49,6 +50,9 @@ test('a visitor registers, confirms the email and sends an application', async (
 
   const me = await applicant(browser);
   await me.getByRole('link', { name: 'Fill in my application' }).click();
+  await expect(me.getByRole('radio', { name: /Private candidate/ })).toBeChecked();
+  // A private candidate chooses among secondary courses only.
+  await expect(me.getByLabel('Course').locator('option', { hasText: 'Primary 1' })).toHaveCount(0);
   await me.getByLabel('School', { exact: true }).selectOption({ index: 0 });
   await me.getByLabel('Course').selectOption({ label: 'MCB: Mathematics, Chemistry, Biology' });
   await me.getByLabel('How you want to study').selectOption('ONLINE');
@@ -172,6 +176,97 @@ test('the sample video plays as a stream', async ({ browser }) => {
     const video = me.locator('video');
     await video.evaluate((v: HTMLVideoElement) => { v.muted = true; return v.play(); });
     expect(await video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(1);
+  }).toPass({ timeout: 60_000 });
+});
+
+test('a video from YouTube is approved and plays inside LearnHub', async ({ browser }) => {
+  const teacher = await as(browser, 'TEACHER');
+  await teacher.goto('/portal/materials');
+  await teacher.getByRole('region', { name: 'Chapter 2' }).getByRole('button', { name: 'Add video' }).click();
+  const form = teacher.getByRole('dialog');
+  await expect(form.getByRole('button', { name: 'From YouTube' })).toHaveAttribute('aria-pressed', 'true');
+  await form.getByLabel('Title').fill('Logarithms on YouTube');
+  await form.getByLabel(/What will students/).fill('Watch it');
+  await form.getByLabel(/Address of the video/).fill('https://example.com/video');
+  await form.getByLabel('Length in minutes').fill('40');
+  await form.getByRole('button', { name: 'Add video' }).click();
+  await expect(form.getByText(/Copy the address of one YouTube video/)).toBeVisible();
+  await form.getByLabel(/Address of the video/).fill('https://youtu.be/aqz-KE-bpKQ');
+  await form.getByRole('button', { name: 'Add video' }).click();
+  const card = teacher.locator('.panel', { hasText: 'Logarithms on YouTube' });
+  await expect(card).toHaveCount(1);
+  await card.getByRole('button', { name: 'Send for approval' }).click();
+  const head = await as(browser, 'HEAD_OF_SCHOOL');
+  await head.goto('/portal/materials');
+  const wait = head.locator('.panel', { hasText: 'Logarithms on YouTube' });
+  await wait.getByRole('button', { name: 'Approve and publish' }).click();
+  await head.getByRole('dialog').getByRole('button', { name: 'Approve and publish' }).click();
+  await expect(wait).toHaveCount(0);
+  const me = await applicant(browser);
+  await me.goto('/portal/library');
+  await me.getByRole('link', { name: 'Logarithms on YouTube' }).click();
+  await expect(me.getByTitle('Logarithms on YouTube')).toHaveAttribute('src', /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ/);
+  await me.getByRole('button', { name: 'I have finished this' }).click();
+  await expect(me.getByRole('button', { name: 'I have finished this' })).toHaveCount(0);
+});
+
+test('a student books a personal session, the teacher admits it, and the student pays for it', async ({ browser }) => {
+  const me = await applicant(browser);
+  await me.goto('/portal/sessions');
+  await me.getByRole('button', { name: 'Book a session' }).click();
+  const form = me.getByRole('dialog');
+  await form.getByLabel('Subject').selectOption({ label: 'Mathematics' });
+  await expect(form.getByLabel('Teacher')).not.toHaveValue('');
+  await form.getByLabel('Day').selectOption({ index: 1 });
+  await form.getByLabel(/^Starts at/).selectOption({ index: 1 });
+  await form.getByLabel(/What do you want help with/).fill('Sums of long sequences');
+  await form.getByRole('button', { name: /Ask for this session, 5.000 RWF/ }).click();
+  const card = me.locator('.panel', { hasText: 'Sums of long sequences' });
+  await expect(card).toContainText('Waiting for the teacher');
+
+  const affairs = await as(browser, 'STUDENT_AFFAIRS');
+  await affairs.goto('/portal/sessions');
+  await expect(affairs.getByRole('row', { name: /Keza Example/ })).toContainText('Waiting for the teacher');
+
+  const teacher = await as(browser, 'TEACHER');
+  await teacher.goto('/portal/sessions');
+  const ask = teacher.locator('.panel', { hasText: 'Sums of long sequences' });
+  await ask.getByRole('button', { name: 'Admit' }).click();
+  await teacher.getByRole('dialog').getByRole('button', { name: 'Admit' }).click();
+  await expect(ask).toContainText('Not paid yet');
+
+  await me.reload();
+  await card.getByRole('button', { name: 'Pay for it' }).click();
+  await me.getByRole('dialog').getByLabel('Transaction reference').fill('E2ESESSION1');
+  await me.getByRole('dialog').getByRole('button', { name: 'Send payment details' }).click();
+  await expect(card).toContainText('Payment being checked');
+  const accountant = await as(browser, 'ACCOUNTANT');
+  await accountant.goto('/portal/payments');
+  const row = accountant.getByRole('row', { name: /E2ESESSION1/ });
+  await expect(row).toContainText('Personal session');
+  await row.getByRole('button', { name: 'Confirm' }).click();
+  await accountant.getByLabel(/I found E2ESESSION1/).check();
+  await accountant.getByRole('button', { name: 'Confirm payment' }).click();
+  await expect(row).toHaveCount(0);
+  await me.reload();
+  await card.getByRole('link', { name: 'Go to the session' }).click();
+  await me.getByRole('button', { name: 'Join the session' }).click();
+  await expect(me.getByText('The session opens 15 minutes before it starts')).toBeVisible();
+});
+
+test('the Main Administrator sets the price of a professional course, and the website shows it', async ({ browser }) => {
+  const admin = await as(browser, 'MAIN_ADMIN');
+  await admin.goto('/portal/prices');
+  await expect(admin.getByText(/No price yet:.*AutoCAD/)).toBeVisible();
+  await admin.getByRole('button', { name: 'Add a course price' }).click();
+  const form = admin.getByRole('dialog');
+  await form.getByLabel('Course', { exact: true }).selectOption({ label: 'AUTOCAD: AutoCAD' });
+  await form.getByLabel('Amount in RWF').fill('123000');
+  await form.getByRole('button', { name: 'Save price' }).click();
+  await expect(admin.getByRole('row', { name: /AutoCAD/ })).toContainText('123');
+  await expect(async () => {
+    await admin.goto('/courses');
+    await expect(admin.locator('.course', { hasText: 'AutoCAD' })).toContainText('123', { timeout: 1000 });
   }).toPass({ timeout: 60_000 });
 });
 

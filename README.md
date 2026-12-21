@@ -1,13 +1,13 @@
 # LearnHub
 
-E-learning and school management for private candidates in Rwanda. One backend and one database serve a public website, portals for six roles, and a student app for Android and iPhone.
+E-learning and school management in Rwanda, for primary and secondary students, private candidates and professional courses. One backend and one database serve a public website, portals for six roles, and an app for students and teachers on Android and iPhone.
 
 | Part | Folder | Built with |
 |---|---|---|
 | Rules for fees, admission, marking and timetables | `packages/rules` | TypeScript |
 | Backend and background jobs | `apps/api` | NestJS, Prisma, PostgreSQL |
 | Website and portals | `apps/web` | Next.js |
-| Student app | `apps/mobile` | Expo, React Native |
+| Phone app | `apps/mobile` | Expo, React Native |
 | Tests and tools | `e2e`, `scripts` | Node.js, Playwright |
 
 ## Start it on this computer

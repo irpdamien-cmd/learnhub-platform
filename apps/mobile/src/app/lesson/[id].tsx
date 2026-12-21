@@ -7,20 +7,33 @@ import { api, type ApiError, base64, raw, SERVER, useGet, word } from '../../api
 import { keepNote, readNote, removeNote } from '../../offline';
 import { PdfView } from '../../pdf';
 import { Button, Card, Load, Note, Screen, T } from '../../ui';
+import { YouTube } from '../../youtube';
 
 export default function Lesson() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const list = useGet<any[]>('/library', true);
   return <Load q={list}>{(rows) => {
     const item = rows.find((r) => r.id === id);
-    return !item ? <Screen><Note kind="wait">This lesson is no longer available.</Note></Screen> : item.kind === 'VIDEO' ? <Video item={item} papers={rows.filter((r) => r.chapter.id === item.chapter.id && r.kind !== 'VIDEO')} /> : <Notes item={item} reload={list.reload} />;
+    return !item ? <Screen><Note kind="wait">This lesson is no longer available.</Note></Screen> : item.kind === 'VIDEO' ? <Video item={item} papers={rows.filter((r) => r.chapter.id === item.chapter.id && r.kind !== 'VIDEO')} reload={list.reload} /> : <Notes item={item} reload={list.reload} />;
   }}</Load>;
 }
 
-function Video({ item, papers }: { item: any; papers: any[] }) {
+function Video({ item, papers, reload }: { item: any; papers: any[]; reload: () => Promise<void> }) {
   const router = useRouter();
   const open = useGet(`/library/${item.id}/open`);
-  return <Screen title={item.title}><T kind="soft">{item.objective}</T><Load q={open}>{(o) => <Player url={o.url.startsWith('/') ? `${SERVER}${o.url}` : o.url} item={item} />}</Load>{papers.length > 0 && <Card title="Notes and materials for this video">{papers.map((p) => <Button key={p.id} quiet label={`${p.title}, ${word(p.kind).toLowerCase()}`} onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: p.id } })} />)}</Card>}</Screen>;
+  return <Screen title={item.title}><T kind="soft">{item.objective}</T><Load q={open}>{(o) => (o.youtubeId ? <FromYouTube id={o.youtubeId} item={item} reload={reload} /> : <Player url={o.url.startsWith('/') ? `${SERVER}${o.url}` : o.url} item={item} />)}</Load>{papers.length > 0 && <Card title="Notes and materials for this video">{papers.map((p) => <Button key={p.id} quiet label={`${p.title}, ${word(p.kind).toLowerCase()}`} onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: p.id } })} />)}</Card>}</Screen>;
+}
+
+function FromYouTube({ id, item, reload }: { id: string; item: any; reload: () => Promise<void> }) {
+  // The place where the student stopped, read once: a new value would start the player again.
+  const [start] = useState(item.progress?.completedAt ? 0 : (item.progress?.seconds ?? 0));
+  return (
+    <View style={{ gap: 12 }}>
+      <YouTube id={id} title={item.title} start={start} onTime={(seconds) => void api('POST', `/library/${item.id}/progress`, { seconds }).catch(() => {})} />
+      {item.description && <T>{item.description}</T>}
+      {!item.progress?.completedAt && <Button label="I have finished this video" onPress={async () => { await api('POST', `/library/${item.id}/progress`, { done: true }); await reload(); }} />}
+    </View>
+  );
 }
 
 function Player({ url, item }: { url: string; item: any }) {

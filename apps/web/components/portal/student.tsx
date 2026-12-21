@@ -4,15 +4,18 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { addDays, api, fmtDate, fmtDateTime, money, today, useGet, word } from '@/lib/api';
 import { Act, Facts, type Field, Form, Load, notify, Page, Panel, Table, Tabs, Tag } from '../ui';
+import { fits, LEARNERS, onlyFor } from '@/lib/prices';
+import { Who } from '../who';
+import { YouTube } from '../youtube';
 import { ReportSoFar } from './records';
 import { useMe } from './shell';
 
 // ── Application ──
 
-const PERSONAL: Field[] = [
-  { name: 'fullName', label: 'Full name', auto: 'name', hint: 'As written on your ID.' }, { name: 'birthDate', label: 'Date of birth', type: 'date', auto: 'bday' },
+const personal = (candidate: boolean): Field[] => [
+  { name: 'fullName', label: 'Full name', auto: 'name', hint: candidate ? 'As written on your ID.' : 'As written on the school papers.' }, { name: 'birthDate', label: 'Date of birth', type: 'date', auto: 'bday' },
   { name: 'gender', label: 'Gender', type: 'select', options: [['FEMALE', 'Female'], ['MALE', 'Male']] }, { name: 'nationality', label: 'Nationality' },
-  { name: 'idType', label: 'Identity document', type: 'select', options: [['NATIONAL_ID', 'National ID'], ['PASSPORT', 'Passport']] }, { name: 'idNumber', label: 'ID or passport number' },
+  { name: 'idType', label: 'Identity document', type: 'select', required: candidate, options: [['NATIONAL_ID', 'National ID'], ['PASSPORT', 'Passport']] }, { name: 'idNumber', label: 'ID or passport number', required: candidate },
   { name: 'phone', label: 'Phone', type: 'tel', auto: 'tel' }, { name: 'otherPhone', label: 'Second phone', type: 'tel', required: false },
   { name: 'province', label: 'Province' }, { name: 'district', label: 'District' }, { name: 'sector', label: 'Sector' }, { name: 'cell', label: 'Cell' }, { name: 'village', label: 'Village', required: false },
 ];
@@ -20,12 +23,23 @@ const GUARDIAN: Field[] = [
   { name: 'fullName', label: 'Parent or guardian’s full name' }, { name: 'relationship', label: 'Relationship to you' }, { name: 'phone', label: 'Their phone', type: 'tel' },
   { name: 'otherPhone', label: 'Their second phone', type: 'tel', required: false }, { name: 'email', label: 'Their email', type: 'email', required: false }, { name: 'address', label: 'Their address', wide: true },
 ];
-const ACADEMIC: Field[] = [
+const CANDIDATE: Field[] = [
   { name: 'previousSchool', label: 'Last school you attended' }, { name: 'highestLevel', label: 'Highest level you finished', type: 'select', options: [['O_LEVEL', 'O-Level'], ['A_LEVEL', 'A-Level']] },
   { name: 'oLevelYear', label: 'Year you finished O-Level', type: 'number', min: 1970, max: 2100 }, { name: 'oLevelIndex', label: 'O-Level index number', required: false },
   { name: 'aLevelYear', label: 'Year you finished A-Level', type: 'number', required: false, min: 1970, max: 2100 }, { name: 'aLevelCombination', label: 'A-Level combination', required: false },
-  { name: 'examYear', label: 'Year you will sit the national exam', type: 'number', min: 2026, max: 2100 }, { name: 'privateCandidate', label: 'I will register as a private candidate', type: 'checkbox', required: false },
+  { name: 'examYear', label: 'Year you will sit the national exam', type: 'number', min: 2026, max: 2100 },
 ];
+/** Each kind of student answers different questions about their studies. */
+const ACADEMIC: Record<string, Field[]> = {
+  PRIMARY: [{ name: 'previousSchool', label: 'Your school' }],
+  SECONDARY: [
+    { name: 'previousSchool', label: 'Your school' }, { name: 'currentClass', label: 'Your class', type: 'select', required: false, options: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((c) => [c, c]) },
+    { name: 'oLevelYear', label: 'Year you finished O-Level', type: 'number', required: false, min: 1970, max: 2100 }, { name: 'oLevelIndex', label: 'O-Level index number', required: false }, { name: 'examYear', label: 'Year you will sit the national exam', type: 'number', required: false, min: 2026, max: 2100 },
+  ],
+  PRIVATE_CANDIDATE: CANDIDATE,
+  PROFESSIONAL: [{ name: 'education', label: 'Highest education', required: false, hint: 'For example A0 in Accounting.' }, { name: 'occupation', label: 'Your work', required: false }],
+};
+const learnerName = (type: string) => LEARNERS.find(([t]) => t === type)?.[1];
 const STEPS: [string, string][] = [['course', 'Course'], ['personal', 'About you'], ['guardian', 'Parent or guardian'], ['academic', 'Your studies'], ['documents', 'Documents'], ['send', 'Check and send']];
 
 export function Application() {
@@ -38,10 +52,16 @@ function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: (
   const { reload: reloadMe } = useMe();
   const [step, setStep] = useState(app.status === 'DOCUMENTS_REQUESTED' ? 'documents' : 'course');
   const [courseId, setCourseId] = useState<string>(app.combinationId ?? '');
+  const [type, setType] = useState<string>(app.learnerType ?? '');
   useEffect(() => {
     const code = sessionStorage.getItem('course');
-    if (code && !app.combinationId) setCourseId(site.combinations.find((c: any) => c.code === code)?.id ?? '');
-  }, [app.combinationId, site.combinations]);
+    const wanted = !app.combinationId && site.combinations.find((c: any) => c.code === code);
+    if (!wanted) return;
+    if (app.learnerType && !fits(app.learnerType, wanted.kind)) return;
+    setCourseId(wanted.id);
+    if (!app.learnerType) setType(onlyFor(wanted.kind) ?? '');
+  }, [app.combinationId, app.learnerType, site.combinations]);
+  const candidate = app.learnerType === 'PRIVATE_CANDIDATE';
   const course = site.combinations.find((c: any) => c.id === courseId);
 
   if (app.status === 'SUBMITTED') return <div className="note"><p>We received your application <strong>{app.reference}</strong> on {fmtDate(app.submittedAt)}.</p><p>The Student Affairs office is checking it. We will email you the decision.</p></div>;
@@ -53,35 +73,36 @@ function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: (
   return (
     <>
       {onlyDocs && <div className="note wait"><p>We need something more: {app.decisionNote}</p><p>Add the documents, then send your application again.</p></div>}
-      <Tabs label="Application steps" items={onlyDocs ? STEPS.slice(4) : STEPS} value={step} onChange={setStep} />
+      <Tabs label="Application steps" items={onlyDocs ? STEPS.slice(4) : app.learnerType ? STEPS : STEPS.slice(0, 1)} value={step} onChange={setStep} />
       {step === 'course' && (
-        <Panel title="Choose your school and course">
+        <Panel title="Who you are, and your course">
           <form className="form" onSubmit={async (e) => {
             e.preventDefault();
             const d = new FormData(e.currentTarget);
             try {
-              await api('PATCH', '/application', { schoolId: d.get('schoolId'), programme: d.get('programme'), combinationId: courseId, noticeAccepted: d.get('notice') !== null });
+              await api('PATCH', '/application', { learnerType: type, schoolId: d.get('schoolId'), programme: d.get('programme'), combinationId: courseId, noticeAccepted: d.get('notice') !== null });
               sessionStorage.removeItem('course');
               await reload();
               setStep('personal');
             } catch (err) { notify((err as Error).message, true); }
           }}>
+            <Who value={type} onChange={(t) => { setType(t); if (course && !fits(t, course.kind)) setCourseId(''); }} />
             <div className="field"><label htmlFor="sch">School</label><select id="sch" name="schoolId" required defaultValue={app.schoolId ?? site.schools[0]?.id}>{site.schools.map((s: any) => <option key={s.id} value={s.id}>{s.name}{s.district ? `, ${s.district}` : ''}</option>)}</select></div>
-            <div className="field"><label htmlFor="crs">Course</label><select id="crs" required value={courseId} onChange={(e) => setCourseId(e.target.value)}><option value="" disabled>Choose</option>{site.combinations.map((c: any) => <option key={c.id} value={c.id}>{c.code}: {c.name}</option>)}</select></div>
+            <div className="field"><label htmlFor="crs">Course</label><select id="crs" required value={courseId} disabled={!type} onChange={(e) => setCourseId(e.target.value)}><option value="" disabled>{type ? 'Choose' : 'First say who is joining'}</option>{site.combinations.filter((c: any) => fits(type, c.kind)).map((c: any) => <option key={c.id} value={c.id}>{c.code}: {c.name}</option>)}</select></div>
             <div className="field"><label htmlFor="prg">How you want to study</label><select id="prg" name="programme" required defaultValue={app.programme ?? ''}><option value="" disabled>Choose</option>{['DAY', 'ONLINE', 'WEEKEND', 'EVENING', 'HOME_OUTREACH'].map((p) => <option key={p} value={p}>{word(p)}</option>)}</select></div>
             {course?.notice && <div className="note wait wide"><p>{course.notice}</p><label className="flex items-start gap-3"><input type="checkbox" name="notice" required defaultChecked={app.noticeAccepted && app.combinationId === courseId} />I have read this and want to continue.</label></div>}
             <div className="wide"><button className="btn">Save and continue</button></div>
           </form>
         </Panel>
       )}
-      {step === 'personal' && <Panel title="About you"><Form key="p" fields={PERSONAL} initial={app.personal} button="Save and continue" run={saver('personal', 'guardian')} /></Panel>}
-      {step === 'guardian' && <Panel title="Parent or guardian"><Form key="g" fields={GUARDIAN} initial={app.guardian} button="Save and continue" run={saver('guardian', 'academic')} /></Panel>}
-      {step === 'academic' && <Panel title="Your studies"><Form key="a" fields={ACADEMIC} initial={app.academic} button="Save and continue" run={saver('academic', 'documents')} /></Panel>}
+      {step === 'personal' && <Panel title="About you"><Form key="p" fields={personal(candidate)} initial={app.personal} button="Save and continue" run={saver('personal', 'guardian')} /></Panel>}
+      {step === 'guardian' && <Panel title={app.learnerType === 'PROFESSIONAL' ? 'Someone we can call' : 'Parent or guardian'}><Form key="g" fields={app.learnerType === 'PROFESSIONAL' ? [{ ...GUARDIAN[0]!, label: 'Their full name', required: false }, ...GUARDIAN.slice(1).map((f) => ({ ...f, required: false }))] : GUARDIAN} initial={app.guardian} button="Save and continue" run={saver('guardian', 'academic')} /></Panel>}
+      {step === 'academic' && <Panel title="Your studies"><Form key="a" fields={ACADEMIC[app.learnerType] ?? CANDIDATE} initial={app.academic} button="Save and continue" run={saver('academic', 'documents')} /></Panel>}
       {step === 'documents' && <Documents app={app} reload={reload} next={() => setStep('send')} />}
       {step === 'send' && (
         <Panel title="Check and send">
           {missingDocuments(app).length > 0 && <div className="note wait"><p>You still need to add: {missingDocuments(app).map((d) => word(d)).join(', ')}.</p></div>}
-          <Facts items={[['School', app.school?.name], ['Course', app.combination?.name], ['Study', word(app.programme)], ['Name', app.personal.fullName], ['ID number', app.personal.idNumber], ['Phone', app.personal.phone], ['Parent or guardian', app.guardian.fullName], ['Last school', app.academic.previousSchool], ['Exam year', app.academic.examYear], ['Documents', app.documents.length]]} />
+          <Facts items={[['Joining as', learnerName(app.learnerType)], ['School', app.school?.name], ['Course', app.combination?.name], ['Study', word(app.programme)], ['Name', app.personal.fullName], ...(candidate ? [['ID number', app.personal.idNumber], ['Exam year', app.academic.examYear]] as [string, string][] : []), ['Phone', app.personal.phone], ...(app.learnerType === 'PROFESSIONAL' ? [] : [['Parent or guardian', app.guardian.fullName], ['School attended', app.academic.previousSchool]] as [string, string][]), ['Documents', app.documents.length]]} />
           <Form fields={[{ name: 'true', label: 'Everything here is true and complete.', type: 'checkbox', required: true }]} button="Send my application" run={async () => { await api('POST', '/application/submit', {}); await reload(); await reloadMe(); }} />
         </Panel>
       )}
@@ -92,7 +113,7 @@ function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: (
 function missingDocuments(app: any): string[] {
   const have = new Set(app.documents.filter((d: any) => d.status !== 'REJECTED').map((d: any) => d.type));
   if (have.has('PASSPORT')) have.add('NATIONAL_ID');
-  return [...app.requiredDocuments, ...(app.academic?.highestLevel === 'A_LEVEL' ? ['A_LEVEL_RESULT'] : [])].filter((d, i, all) => all.indexOf(d) === i && !have.has(d));
+  return app.requiredDocuments.filter((d: string) => !have.has(d));
 }
 
 function Documents({ app, reload, next }: { app: any; reload: () => Promise<void>; next: () => void }) {
@@ -100,7 +121,8 @@ function Documents({ app, reload, next }: { app: any; reload: () => Promise<void
   const types = ['NATIONAL_ID', 'PASSPORT', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT', 'A_LEVEL_RESULT', 'PREVIOUS_ACADEMIC', 'OTHER'];
   return (
     <Panel title="Documents" actions={<button className="btn" onClick={next}>Continue</button>}>
-      {missing.length > 0 ? <p>Still to add: <strong>{missing.map((d) => word(d)).join(', ')}</strong>. A passport can replace the national ID.</p> : <p>You have added every document we need.</p>}
+      {missing.length > 0 ? <p>Still to add: <strong>{missing.map((d) => word(d)).join(', ')}</strong>.{missing.includes('NATIONAL_ID') && ' A passport can replace the national ID.'}</p> : <p>You have added every document we need.</p>}
+      {app.learnerType !== 'PRIVATE_CANDIDATE' && <p className="soft">Your ID and your S3 or S6 result slips are optional. Add them if you have them.</p>}
       <Table caption="Documents you added" head={['Document', 'File', 'Status', 'Note', '']} empty="You have not added a document yet." rows={app.documents.map((d: any) => [
         word(d.type), <a key="f" href={`/api/application/documents/${d.id}`} target="_blank" rel="noreferrer">{d.fileName}</a>, <Tag key="t" is={d.status} />, d.note,
         d.status !== 'ACCEPTED' && <Act key="x" label="Remove" confirm={`Remove ${d.fileName}?`} run={async () => { await api('DELETE', `/application/documents/${d.id}`); await reload(); }} />,
@@ -125,32 +147,53 @@ export function Fees() {
             <Panel title="Balance">
               <p className="big-number">{money(a.summary.balance)}</p>
               <Facts items={[['Total fees', money(a.summary.totalFees)], ['Paid and confirmed', money(a.summary.paid)]]} />
+              {a.summary.sessionsDue > 0 && <p className="note wait">You also have {money(a.summary.sessionsDue)} to pay for personal sessions. <Link href="/portal/sessions">Pay for a session</Link></p>}
               {a.summary.next ? <p>Next: <strong>{money(a.summary.next.amount)}</strong> by {fmtDate(a.summary.next.dueOn)} ({a.summary.next.label.toLowerCase()}).</p> : <p>You have nothing to pay now.</p>}
             </Panel>
             <Panel title="Pay with eKash">
-              {a.payTo.account ? (
-                <ol className="numbered">
-                  <li><span>On the phone with your MTN MoMo or Airtel Money, press <strong className="code">{a.payTo.code}</strong></span></li>
-                  <li><span>Send the money to the {a.payTo.bank} account <strong className="code">{a.payTo.account}</strong> <Copy text={a.payTo.account} what="account number" /></span></li>
-                  <li><span>Check that the name shown is <strong>{a.payTo.payee}</strong>. Stop if it is another name.</span></li>
-                  <li><span>As the reference, write your {a.payTo.firstPayment ? 'application number' : 'student ID'} <strong className="code">{a.payTo.reference}</strong> <Copy text={a.payTo.reference} what="reference" /></span></li>
-                </ol>
-              ) : <p className="note wait">The payment account is not set yet. Ask the accounts office before you send money.</p>}
+              <HowToPay to={a.payTo} />
               <h3>After you have paid</h3>
               <p>Tell us about the payment here. It counts after an accountant confirms it.</p>
-              <Form button="Send payment details" done="Sent. We will tell you when it is confirmed." initial={{ channel: 'EKASH', paidAt: today() }} fields={[
-                { name: 'amount', label: 'Amount in RWF', type: 'number', min: 1, step: '1' }, { name: 'channel', label: 'Paid by', type: 'select', options: [['EKASH', 'eKash, from MoMo or Airtel Money'], ['BANK', 'At the bank']] },
-                { name: 'reference', label: 'Transaction reference', hint: 'From the message you received after paying.' }, { name: 'paidAt', label: 'Date you paid', type: 'date', max: today() },
-                { name: 'file', label: 'Screenshot or proof', type: 'file', required: false, accept: 'application/pdf,image/png,image/jpeg' },
-              ]} run={async (v) => { const f = new FormData(); for (const k of ['amount', 'channel', 'reference', 'paidAt']) f.append(k, String(v[k])); if (v.file) f.append('file', v.file); await api('POST', '/finance/claims', f); await q.reload(); await reloadMe(); }} />
+              <PayForm done={async () => { await q.reload(); await reloadMe(); }} />
             </Panel>
           </div>
-          <Panel title="Payments you told us about"><Table caption="Your payments" head={['Date', 'Amount', 'Reference', 'Status', 'Note']} empty="None yet." rows={a.claims.map((c: any) => [fmtDate(c.paidAt), money(c.amount), c.reference, <Tag key="s" is={c.status} />, c.reviewNote])} /></Panel>
+          <Panel title="Payments you told us about"><Table caption="Your payments" head={['Date', 'Amount', 'For', 'Reference', 'Status', 'Note']} empty="None yet." rows={a.claims.map((c: any) => [fmtDate(c.paidAt), money(c.amount), c.session ? `Personal session, ${c.session.subject.name}` : 'Fees', c.reference, <Tag key="s" is={c.status} />, c.reviewNote])} /></Panel>
           <Panel title="When to pay"><Table caption="Payment plan" head={['Term', 'Part', 'Pay in total', 'By', 'Status']} empty="No plan yet." rows={a.summary.schedule.map((s: any) => [s.term, s.label, money(s.cumulative), fmtDate(s.dueOn), <Tag key="s" is={s.status} />])} /></Panel>
           <Panel title="Account history"><Table caption="Account history" head={['Date', 'What', 'Amount', 'Receipt']} empty="Nothing yet." rows={a.entries.map((e: any) => [fmtDate(e.createdAt), <>{e.description}{e.reversed && ' (reversed)'}</>, `${['PAYMENT', 'DISCOUNT'].includes(e.kind) ? '-' : ''}${money(e.amount)}`, e.receipt && <a key="r" href={`/api/finance/receipts/${e.receipt.id}`}>{e.receipt.number}</a>])} /></Panel>
         </>
       )}</Load>
     </Page>
+  );
+}
+
+export function HowToPay({ to }: { to: any }) {
+  if (!to.account) return <p className="note wait">The payment account is not set yet. Ask the accounts office before you send money.</p>;
+  return (
+    <ol className="numbered">
+      <li><span>On the phone with your MTN MoMo or Airtel Money, press <strong className="code">{to.code}</strong></span></li>
+      <li><span>Send the money to the {to.bank} account <strong className="code">{to.account}</strong> <Copy text={to.account} what="account number" /></span></li>
+      <li><span>Check that the name shown is <strong>{to.payee}</strong>. Stop if it is another name.</span></li>
+      <li><span>As the reference, write your {to.firstPayment ? 'application number' : 'student ID'} <strong className="code">{to.reference}</strong> <Copy text={to.reference} what="reference" /></span></li>
+    </ol>
+  );
+}
+
+/** What the student sent. A personal session has its own fixed amount. */
+export function PayForm({ amount, sessionId, done }: { amount?: number; sessionId?: string; done: () => Promise<void> }) {
+  return (
+    <Form button="Send payment details" done="Sent. We will tell you when it is confirmed." initial={{ channel: 'EKASH', paidAt: today() }} fields={[
+      ...(amount ? [] : [{ name: 'amount', label: 'Amount in RWF', type: 'number' as const, min: 1, step: '1' }]), { name: 'channel', label: 'Paid by', type: 'select', options: [['EKASH', 'eKash, from MoMo or Airtel Money'], ['BANK', 'At the bank']] },
+      { name: 'reference', label: 'Transaction reference', hint: 'From the message you received after paying.' }, { name: 'paidAt', label: 'Date you paid', type: 'date', max: today() },
+      { name: 'file', label: 'Screenshot or proof', type: 'file', required: false, accept: 'application/pdf,image/png,image/jpeg' },
+    ]} run={async (v) => {
+      const f = new FormData();
+      f.append('amount', String(amount ?? v.amount));
+      if (sessionId) f.append('sessionId', sessionId);
+      for (const k of ['channel', 'reference', 'paidAt']) f.append(k, String(v[k]));
+      if (v.file) f.append('file', v.file);
+      await api('POST', '/finance/claims', f);
+      await done();
+    }} />
   );
 }
 
@@ -218,12 +261,15 @@ export function Lesson({ id }: { id: string }) {
   const others = list.data?.filter((m) => item && m.chapter.id === item.chapter.id && m.id !== id) ?? [];
   const papers = others.filter((m) => m.kind !== 'VIDEO');
   const videos = others.filter((m) => m.kind === 'VIDEO');
+  const onTime = (seconds: number) => void api('POST', `/library/${id}/progress`, { seconds }).catch(() => {});
+  const finish = !item?.progress?.completedAt && <button className="btn" onClick={async () => { await api('POST', `/library/${id}/progress`, { done: true }); await list.reload(); notify('Marked as finished'); }}>I have finished this</button>;
   return (
     <Page title={item?.title ?? 'Lesson'} intro={item?.objective} actions={<Link className="btn quiet" href="/portal/library">All lessons</Link>}>
-      <Load q={open}>{(o) => o.kind === 'VIDEO'
-        ? <Player url={o.url} start={item?.progress?.seconds ?? 0} ready={!!item} onTime={(s) => void api('POST', `/library/${id}/progress`, { seconds: s }).catch(() => {})} />
-        : <><iframe className="viewer" src={o.url} title={item?.title ?? 'Lesson file'} /><div className="row"><a className="btn quiet" href={o.url} target="_blank" rel="noreferrer">Open in a new tab</a>{o.downloadable && <a className="btn quiet" href={`${o.url}?download=1`}>Download</a>}
-          {!item?.progress?.completedAt && <button className="btn" onClick={async () => { await api('POST', `/library/${id}/progress`, { done: true }); await list.reload(); notify('Marked as finished'); }}>I have finished this</button>}</div></>}
+      <Load q={open}>{(o) => o.youtubeId
+        // The player starts once we know where the student stopped.
+        ? <div className="stack">{(item || list.error) && <YouTube id={o.youtubeId} title={item?.title ?? 'Video lesson'} start={item?.progress?.seconds ?? 0} onTime={onTime} />}<div className="row">{finish}</div></div>
+        : o.kind === 'VIDEO' ? <Player url={o.url} start={item?.progress?.seconds ?? 0} ready={!!item} onTime={onTime} />
+        : <><iframe className="viewer" src={o.url} title={item?.title ?? 'Lesson file'} /><div className="row"><a className="btn quiet" href={o.url} target="_blank" rel="noreferrer">Open in a new tab</a>{o.downloadable && <a className="btn quiet" href={`${o.url}?download=1`}>Download</a>}{finish}</div></>}
       </Load>
       {item?.description && <p className="max-w-prose whitespace-pre-wrap">{item.description}</p>}
       {papers.length > 0 && <Panel title={item.kind === 'VIDEO' ? 'Notes and materials for this video' : 'More notes of this chapter'}><PaperList items={papers} /></Panel>}

@@ -21,6 +21,7 @@ const GROUPS: [title: string, items: Item[]][] = [['', [
   ['application', 'My application', (m) => !!m.application && m.student?.status !== 'ACTIVE'],
   ['library', 'Lessons', (m) => m.student?.status === 'ACTIVE'],
   ['tests', 'Tests and exams', (m) => m.student?.status === 'ACTIVE'],
+  ['sessions', 'Personal sessions', (m) => m.student?.status === 'ACTIVE'],
   ['fees', 'My fees', (m) => !!m.student],
   ['my-reports', 'My reports', (m) => m.student?.status === 'ACTIVE'],
   ['my-certificate', 'My certificate', (m) => m.student?.status === 'ACTIVE' || m.student?.status === 'COMPLETED'],
@@ -43,6 +44,7 @@ const GROUPS: [title: string, items: Item[]][] = [['', [
   ['reports', 'Academic reports', (m) => m.permissions.includes('reports.prepare')],
   ['exam-reviews', 'Exam reviews', (m) => m.permissions.includes('integrity.review')],
   ['timetable', 'Timetable', (m) => m.student?.status === 'ACTIVE' || m.permissions.includes('attendance.view') || m.permissions.includes('timetable.manage')],
+  ['sessions', 'Personal sessions', (m) => m.role === 'TEACHER' || m.permissions.includes('sessions.view')],
   ['office-classes', 'Monthly class', (m) => m.student?.status === 'ACTIVE' || m.permissions.includes('attendance.view') || m.permissions.includes('calendar.manage')],
   ['classes', 'Classes and teachers', (m) => m.permissions.includes('classes.manage')],
 ]], ['Papers', [

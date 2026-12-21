@@ -23,9 +23,55 @@ test('A wrong password is refused', async ({ page }) => {
   await shot(page, 'login');
 });
 
-test('Staff are sent to the website', async ({ page }) => {
-  await signIn(page, 'teacher@demo.learnhub.test');
-  await expect(page.getByText(/This app is for students|Enter your code|Protect/)).toBeVisible();
+test('Office staff are sent to the website', async ({ page }) => {
+  await signIn(page, 'accountant@demo.learnhub.test');
+  await expect(page.getByText('This app is for students and teachers')).toBeVisible();
+});
+
+test('A student books a personal session, and the teacher admits it in the app', async ({ page, browser }) => {
+  const errors = await signIn(page);
+  await tab(page, 'More');
+  await page.getByRole('button', { name: 'Personal sessions', exact: true }).click();
+  await page.getByRole('button', { name: 'Book a session' }).click();
+  await page.getByLabel('Subject').selectOption({ label: 'Mathematics' });
+  await page.getByLabel('Day').selectOption({ index: 2 });
+  await page.getByLabel(/^Starts at/).selectOption({ index: 1 });
+  await page.getByLabel('What do you want help with?').fill('Booked in the app');
+  await shot(page, 'book');
+  await page.getByRole('button', { name: /^Ask for this session, 5.000 RWF/ }).click();
+  await expect(page.getByText('Booked in the app').filter({ visible: true })).toBeVisible();
+  await expect(page.getByText('Waiting for the teacher').filter({ visible: true }).first()).toBeVisible();
+  await shot(page, 'sessions');
+  expect(errors).toEqual([]);
+
+  const context = await browser.newContext();
+  const teacher = await context.newPage();
+  const theirs = await signIn(teacher, 'teacher@demo.learnhub.test');
+  await expect(teacher.getByText('Booked in the app')).toBeVisible();
+  const before = await teacher.getByRole('button', { name: 'Admit' }).count();
+  await shot(teacher, 'teacher');
+  await teacher.getByRole('button', { name: 'Admit' }).first().click();
+  await expect(teacher.getByRole('button', { name: 'Admit' })).toHaveCount(before - 1);
+  await teacher.getByRole('button', { name: 'Decline' }).first().click();
+  await teacher.getByLabel('Reason, as the student will read it').fill('I am at the office that day');
+  await teacher.getByRole('button', { name: 'Decline' }).first().click();
+  await expect(teacher.getByRole('button', { name: 'Decline' })).toHaveCount(before - 2);
+  await expect(teacher.getByRole('tab', { name: 'Tests' })).toHaveCount(0);
+  await tab(teacher, 'Timetable');
+  await expect(teacher.getByText(/^Week of/)).toBeVisible();
+  expect(theirs).toEqual([]);
+  await context.close();
+});
+
+test('A video from YouTube opens inside the app and can be marked as finished', async ({ page }) => {
+  const errors = await signIn(page);
+  await tab(page, 'Lessons');
+  await page.getByRole('link', { name: /A film from YouTube/ }).last().click();
+  await expect(page.locator('iframe[src^="https://www.youtube-nocookie.com/embed/"]')).toBeVisible();
+  await shot(page, 'youtube');
+  await page.getByRole('button', { name: 'I have finished this video' }).click();
+  await expect(page.getByRole('button', { name: 'I have finished this video' })).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('A student sees the home page and the timetable', async ({ page }) => {

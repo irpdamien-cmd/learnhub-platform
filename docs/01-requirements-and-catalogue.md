@@ -17,6 +17,20 @@ Sections 3.2, 5 and 6 describe the documents as they were found.
 
 Sources: every document in the `LEARNHUB. DOCS` folder, the master development prompt, and the NESA *2025/2026 National Examinations Registration Guidelines* (NESA/DG/423/2026, 24 February 2026).
 
+## Decisions by LearnHub, 21 December 2026
+
+| Point | Decision | In the platform |
+|---|---|---|
+| Who joins | Primary student, secondary student, private candidate or professional | The first question of the registration |
+| Papers | S3 and S6 slips and the ID are optional, but required for private candidates | Can be changed in Settings for each kind of student |
+| Primary, P1 to P6 | 25,000 RWF per term and 5,000 RWF registration | Set. The subjects are those of REB's curriculum |
+| Secondary | 30,000 RWF per term and 5,000 RWF registration | Set |
+| Private candidates | 100,000 RWF per term and 10,000 RWF registration | Set |
+| Students of partner schools | 40,000 RWF per term and 10,000 RWF registration | Unchanged |
+| Professional courses: GeoAI, Greenhouse construction, CPA, AutoCAD | Priced by materials, exams and certificates | Added without a price. The Main Administrator sets one for each course |
+| Personal live sessions | 5,000 RWF for two hours in primary and secondary, 10,000 RWF for professionals, apart from the fees | Set. The teacher admits, the student pays, then the session opens |
+| Videos | From LearnHub's YouTube channel or uploaded | Both. YouTube is offered first because it costs no storage |
+
 ## 1. Institution
 
 | Item | Value | Source |

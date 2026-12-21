@@ -9,8 +9,8 @@ import './globals.css';
 import { Toasts } from '@/components/ui';
 
 export const metadata: Metadata = {
-  title: { default: 'LearnHub: lessons and exams for private candidates in Rwanda', template: '%s | LearnHub' },
-  description: 'Lessons, practice exams and teachers for private candidates preparing for the national examinations in Rwanda.',
+  title: { default: 'LearnHub: lessons, exams and teachers for students in Rwanda', template: '%s | LearnHub' },
+  description: 'Video lessons, practice exams and teachers for primary and secondary students, private candidates and professionals in Rwanda.',
 };
 export const viewport: Viewport = { themeColor: '#001f54' };
 

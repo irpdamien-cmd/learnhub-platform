@@ -13,14 +13,18 @@
 | Right to use the homepage video | The file looks like drone footage by another maker, with a watermark. LearnHub must confirm it may use it |
 | Texts of the three agreements | Written from LearnHub's own contracts, without amounts. LearnHub must approve them. The Main Administrator can publish a new version, which everyone signs again |
 | Who receives a certificate | Full payment is required. A missing last report or agreement needs a written reason |
-| Registration fee of LearnHub's own students | 10,000 RWF is assumed, next to the 100,000 RWF per term |
+| Prices of GeoAI, Greenhouse construction, CPA and AutoCAD | The website says "Write to us for the price". A student of these courses can be approved after the Main Administrator adds the price under Fees and billing |
+| Length, chapters and certificates of those courses | None is shown. For CPA, the papers are ICPAR's own list; ICPAR registers candidates and charges its own fees |
+| Price of a personal session for a private candidate | 5,000 RWF for two hours is assumed, as for secondary students. Can be changed in Settings |
+| Lower secondary (S1 to S3) | Not in the catalogue. LearnHub named primary and A-Level combinations only |
+| YouTube channel | New videos are first offered from YouTube. An unlisted video does not show in searches, but anyone who has its link can open it. Upload a lesson to LearnHub when only paying students may see it |
 | Dates of the second and last instalment | Half-way and at 90% of the term. Can be changed in Settings |
 | Subjects of the TVET trades | None are loaded |
 | Video server for online classes | The demo uses the public meet.jit.si. A real school needs its own server |
 
 ## Not tested yet
 
-- The app on a real Android phone or iPhone, including camera, push messages and the video room
+- The app on a real Android phone or iPhone, including camera, push messages, the YouTube player and the video room
 - An online class with several people
 - The Docker files and the automatic checks on GitHub
 - Sending real email

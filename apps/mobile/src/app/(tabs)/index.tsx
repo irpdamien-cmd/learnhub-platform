@@ -3,11 +3,17 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { fmtDate, fmtDateTime, money, SERVER, useGet, word } from '../../api';
 import { useMe } from '../../me';
-import { Button, Card, Line, Load, Note, Screen, T, useColors, VideoCard, Welcome } from '../../ui';
+import { TeacherSessions } from '../../sessions';
+import { Button, Card, Line, Load, Note, Screen, T, Tag, useColors, VideoCard, Welcome } from '../../ui';
 
 const APPLICATION: Record<string, string> = { DRAFT: 'Finish your application on the LearnHub website.', DOCUMENTS_REQUESTED: 'We need more documents from you.', REJECTED: 'There is a decision on your application.' };
 
-export default function Home() {
+export default function Start() {
+  const { me } = useMe();
+  return me.role === 'TEACHER' ? <TeacherSessions due={me.agreementDue} /> : <Home />;
+}
+
+function Home() {
   const { me } = useMe();
   const q = useGet('/dashboard', true);
   const library = useGet<any[]>(me.student?.status === 'ACTIVE' ? '/library' : null, true);
@@ -35,6 +41,7 @@ export default function Home() {
               <Button quiet label="All my lessons" onPress={() => router.push('/library')} />
             </Card>
             <Card title="Next classes">{d.lessons.length ? d.lessons.map((l: any, i: number) => <Line key={l.id} first={!i}><T kind="bold">{l.subject.name}</T><T>{fmtDateTime(l.startsAt)}</T></Line>) : <T kind="soft">No class is planned.</T>}</Card>
+            <Card title="Personal sessions">{(d.sessions ?? []).map((s: any, i: number) => <Line key={s.id} first={!i}><T kind="bold">{s.subject.name}</T><T>{fmtDateTime(s.startsAt)}</T><Tag is={s.status} /></Line>)}<T kind="soft">A live session alone with your teacher.</T><Button quiet label={d.sessions?.length ? 'My personal sessions' : 'Book a personal session'} onPress={() => router.push('/sessions')} /></Card>
             <Card title="Tests to do">{d.assessments.length ? d.assessments.map((a: any, i: number) => <Line key={a.id} first={!i}><T kind="bold">{a.title}</T><T kind="soft">{a.subject.name}. Closes {fmtDateTime(a.closesAt)}.</T></Line>) : <T kind="soft">No test is waiting for you.</T>}</Card>
             <Card title="Lessons finished">{d.progress.map((p: any, i: number) => (
               <Line key={p.id} first={!i}>
@@ -42,7 +49,7 @@ export default function Home() {
                 {p.total > 0 && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ height: 8, borderRadius: 4, backgroundColor: c.fill }}><View style={{ height: 8, borderRadius: 4, backgroundColor: c.blue, width: `${(p.done / p.total) * 100}%` }} /></View>}
               </Line>
             ))}</Card>
-            <Card title="Fees"><T kind="number">{money(d.account.balance)}</T><T>{d.account.next ? `Next: ${money(d.account.next.amount)} by ${fmtDate(d.account.next.dueOn)}.` : 'You have nothing to pay now.'}</T></Card>
+            <Card title="Fees"><T kind="number">{money(d.account.balance)}</T>{d.account.sessionsDue > 0 && <T>And {money(d.account.sessionsDue)} for personal sessions.</T>}<T>{d.account.next ? `Next: ${money(d.account.next.amount)} by ${fmtDate(d.account.next.dueOn)}.` : 'You have nothing to pay now.'}</T></Card>
           </>
         );
       }}</Load>

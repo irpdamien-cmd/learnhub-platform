@@ -3,8 +3,11 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { addDays, api, fmtDate, fmtDateTime, money, today, useGet, word } from '@/lib/api';
 import { Act, Bars, Facts, Form, Load, Page, Panel, Pop, Table, Tabs, Tag } from '../ui';
+import { LEARNERS } from '@/lib/prices';
 import { Papers, Search } from './records';
 import { useMe } from './shell';
+
+const learner = (type: string | null) => LEARNERS.find(([t]) => t === type)?.[1] ?? 'Not given';
 
 // ── Applications ──
 
@@ -14,14 +17,14 @@ export function Applications() {
   return (
     <Page title="Applications">
       <Tabs label="Status" value={status} onChange={setStatus} items={[['SUBMITTED', 'Waiting for review'], ['DOCUMENTS_REQUESTED', 'Documents requested'], ['APPROVED', 'Approved'], ['REJECTED', 'Not approved'], ['', 'All']]} />
-      <Panel><Load q={q}>{(rows) => <Table caption="Applications" head={['Reference', 'Name', 'Course', 'School', 'Study', 'Sent', 'Status', '']} empty="No application here." rows={rows.map((a) => [a.reference, a.user.fullName, a.combination?.code, a.school?.name, word(a.programme), fmtDate(a.submittedAt), <Tag key="s" is={a.status} />, <Link key="o" href={`/portal/applications/${a.id}`}>Open {a.reference}</Link>])} />}</Load></Panel>
+      <Panel><Load q={q}>{(rows) => <Table caption="Applications" head={['Reference', 'Name', 'Joining as', 'Course', 'School', 'Study', 'Sent', 'Status', '']} empty="No application here." rows={rows.map((a) => [a.reference, a.user.fullName, learner(a.learnerType), a.combination?.code, a.school?.name, word(a.programme), fmtDate(a.submittedAt), <Tag key="s" is={a.status} />, <Link key="o" href={`/portal/applications/${a.id}`}>Open {a.reference}</Link>])} />}</Load></Panel>
     </Page>
   );
 }
 
 const LABELS: Record<string, string> = {
   fullName: 'Full name', birthDate: 'Date of birth', gender: 'Gender', nationality: 'Nationality', idType: 'Identity document', idNumber: 'ID number', phone: 'Phone', otherPhone: 'Second phone', province: 'Province', district: 'District', sector: 'Sector', cell: 'Cell', village: 'Village',
-  relationship: 'Relationship', email: 'Email', address: 'Address', previousSchool: 'Last school', highestLevel: 'Highest level', oLevelYear: 'O-Level year', oLevelIndex: 'O-Level index', aLevelYear: 'A-Level year', aLevelCombination: 'A-Level combination', aLevelIndex: 'A-Level index', examYear: 'Exam year', privateCandidate: 'Private candidate',
+  relationship: 'Relationship', email: 'Email', address: 'Address', previousSchool: 'Last school', highestLevel: 'Highest level', oLevelYear: 'O-Level year', oLevelIndex: 'O-Level index', aLevelYear: 'A-Level year', aLevelCombination: 'A-Level combination', aLevelIndex: 'A-Level index', examYear: 'Exam year', privateCandidate: 'Private candidate', currentClass: 'Class at school', education: 'Highest education', occupation: 'Work',
 };
 const facts = (o: Record<string, unknown>): [string, string][] => Object.entries(o).map(([k, v]) => [LABELS[k] ?? k, typeof v === 'boolean' ? (v ? 'Yes' : 'No') : /^[A-Z_]{3,}$/.test(String(v)) && k !== 'idNumber' ? word(String(v)) : String(v ?? '')]);
 
@@ -33,7 +36,7 @@ export function ApplicationDetail({ id }: { id: string }) {
     <Page title={q.data ? `${q.data.reference}: ${q.data.user.fullName}` : 'Application'} actions={<>{q.data && <a className="btn" href={`/api/records/applications/${id}/registration-form`}>Download registration form</a>}<Link className="btn quiet" href="/portal/applications">All applications</Link></>}>
       <Load q={q}>{(a) => (
         <>
-          <Panel title="Request" actions={<Tag is={a.status} />}><Facts items={[['School', a.school.name], ['Course', `${a.combination.code}: ${a.combination.name}`], ['Study', word(a.programme)], ['Sent', fmtDateTime(a.submittedAt)], ['Email', a.user.email], ['Registration number', a.user.student?.registrationNumber ?? 'Not issued']]} />{a.decisionNote && <p className="note">{a.decisionNote}</p>}</Panel>
+          <Panel title="Request" actions={<Tag is={a.status} />}><Facts items={[['Joining as', learner(a.learnerType)], ['School', a.school.name], ['Course', `${a.combination.code}: ${a.combination.name}`], ['Study', word(a.programme)], ['Sent', fmtDateTime(a.submittedAt)], ['Email', a.user.email], ['Registration number', a.user.student?.registrationNumber ?? 'Not issued']]} />{a.decisionNote && <p className="note">{a.decisionNote}</p>}</Panel>
           <Panel title="Checks">{a.eligibility.eligible ? <p className="note good">All automatic checks passed. Compare the documents before you decide.</p> : <div className="note wait"><p>Look at these before you decide:</p><ul>{a.eligibility.problems.map((p: string) => <li key={p}>{p}</li>)}</ul></div>}</Panel>
           <Panel title="Documents">
             <Table caption="Documents" head={['Document', 'File', 'Status', 'Note', '']} empty="No document." rows={a.documents.map((d: any) => [
@@ -46,7 +49,7 @@ export function ApplicationDetail({ id }: { id: string }) {
               // eslint-disable-next-line @next/next/no-img-element
               : <img src={`/api/applications/documents/${doc.id}`} alt={`${word(doc.type)} sent by the applicant`} className="max-h-[80dvh] rounded-lg" />}</div>}
           </Panel>
-          <div className="cols"><Panel title="Applicant"><Facts items={facts(a.personal)} /></Panel><Panel title="Parent or guardian"><Facts items={facts(a.guardian)} /></Panel><Panel title="Past studies"><Facts items={facts(a.academic)} /></Panel></div>
+          <div className="cols"><Panel title="Applicant"><Facts items={facts(a.personal)} /></Panel>{Object.keys(a.guardian).length > 0 && <Panel title="Parent or guardian"><Facts items={facts(a.guardian)} /></Panel>}{Object.keys(a.academic).length > 0 && <Panel title="Past studies"><Facts items={facts(a.academic)} /></Panel>}</div>
           {a.status === 'SUBMITTED' && (
             <Panel title="Decision"><div className="row">
               {a.eligibility.eligible ? <Act kind="" label="Approve" confirm="The student is told how much to pay. The registration number is issued after the first payment is confirmed." run={() => decide({ decision: 'APPROVE' })} done="Approved" />
@@ -74,8 +77,8 @@ export function Students() {
   return (
     <Page title="Students" actions={<Search label="Name or number" onSearch={setText} />}>
       <Tabs label="Show" value={only} onChange={setOnly} items={[['', 'All students'], ['1', 'Without a class']]} />
-      <Panel><Load q={q}>{(rows) => <Table caption="Students" head={['Name', 'Number', 'School', 'Course', 'Class', 'Status', '']} empty="No student found." rows={rows.map((s) => [
-        s.user.fullName, s.registrationNumber ?? 'Not issued', s.school.name, s.combination.code, s.class?.name ?? 'None', <Tag key="t" is={s.status} />,
+      <Panel><Load q={q}>{(rows) => <Table caption="Students" head={['Name', 'Number', 'Kind', 'School', 'Course', 'Class', 'Status', '']} empty="No student found." rows={rows.map((s) => [
+        s.user.fullName, s.registrationNumber ?? 'Not issued', learner(s.learnerType), s.school.name, s.combination.code, s.class?.name ?? 'None', <Tag key="t" is={s.status} />,
         <div key="a" className="row min-w-52">
           {can('students.records') && <Pop kind="quiet" label="Papers" title={`Papers of ${s.user.fullName}`}>{() => <Papers s={s} />}</Pop>}
           {can('finance.view') && <Link href={`/portal/accounts/${s.id}`}>Account</Link>}
@@ -117,8 +120,8 @@ export function Payments() {
   return (
     <Page title="Payments" intro="Find each payment in the bank records before you confirm it.">
       <Tabs label="Status" value={status} onChange={setStatus} items={[['PENDING', 'Waiting'], ['VERIFIED', 'Confirmed'], ['REJECTED', 'Not confirmed']]} />
-      <Panel><Load q={q}>{(rows) => <Table caption="Payments" head={['Paid on', 'Student', 'Amount', 'By', 'Reference', 'Proof', '']} empty={status === 'PENDING' ? 'No payment is waiting.' : 'Nothing here.'} rows={rows.map((c) => [
-        fmtDate(c.paidAt), <Link key="s" href={`/portal/accounts/${c.student.id}`}>{c.student.user.fullName}</Link>, <strong key="m">{money(c.amount)}</strong>, word(c.channel), c.reference,
+      <Panel><Load q={q}>{(rows) => <Table caption="Payments" head={['Paid on', 'Student', 'Amount', 'For', 'By', 'Reference', 'Proof', '']} empty={status === 'PENDING' ? 'No payment is waiting.' : 'Nothing here.'} rows={rows.map((c) => [
+        fmtDate(c.paidAt), <Link key="s" href={`/portal/accounts/${c.student.id}`}>{c.student.user.fullName}</Link>, <strong key="m">{money(c.amount)}</strong>, c.session ? `Personal session, ${c.session.subject.name}, ${fmtDateTime(c.session.startsAt)}` : 'Fees', word(c.channel), c.reference,
         c.evidenceKey ? <a key="e" href={`/api/finance/claims/${c.id}/evidence`} target="_blank" rel="noreferrer">See proof</a> : 'None',
         status === 'PENDING' ? me.permissions.includes('finance.verify') && <div key="a" className="row">
           <Pop label="Confirm" title={`Confirm ${money(c.amount)} from ${c.student.user.fullName}`}>{(close) => (
@@ -156,7 +159,7 @@ export function AccountDetail({ id }: { id: string }) {
             {may('finance.request_adjustment') && <Pop kind="quiet" label="Ask for a discount or refund">{(close) => <Form button="Send request" done="Sent to the Main Administrator" fields={[{ name: 'kind', label: 'Type', type: 'select', options: [['DISCOUNT', 'Discount'], ['REFUND', 'Refund']] }, { name: 'amount', label: 'Amount in RWF', type: 'number', min: 1 }, { name: 'reason', label: 'Reason', type: 'textarea' }]} run={async (v) => { await api('POST', '/finance/adjustments', { ...v, studentId: id }); close(); }} />}</Pop>}
           </div>} title="Balance">
             <p className="big-number">{money(a.summary.balance)}</p>
-            <Facts items={[['Total fees', money(a.summary.totalFees)], ['Paid', money(a.summary.paid)], ['Overdue', money(a.summary.overdueAmount)], ['Registration number', a.student.registrationNumber ?? 'Not issued'], ['School', a.student.school], ['Status', word(a.student.status)]]} />
+            <Facts items={[['Total fees', money(a.summary.totalFees)], ['Paid', money(a.summary.paid)], ['Overdue', money(a.summary.overdueAmount)], ['Personal sessions to pay', money(a.summary.sessionsDue)], ['Registration number', a.student.registrationNumber ?? 'Not issued'], ['School', a.student.school], ['Status', word(a.student.status)]]} />
           </Panel>
           <Panel title="When to pay"><Table caption="Payment plan" head={['Term', 'Part', 'Pay in total', 'By', 'Status']} empty="No plan yet." rows={a.summary.schedule.map((s: any) => [s.term, s.label, money(s.cumulative), fmtDate(s.dueOn), <Tag key="s" is={s.status} />])} /></Panel>
           <Panel title="Ledger"><Table caption="Ledger" head={['No', 'Date', 'What', 'Reference', 'Amount', 'Receipt', '']} empty="Nothing yet." rows={a.entries.map((e: any) => [e.number, fmtDate(e.createdAt), e.description, e.reference, money(e.amount), e.receipt && <a key="r" href={`/api/finance/receipts/${e.receipt.id}`}>{e.receipt.number}</a>,
@@ -176,6 +179,7 @@ export function FinanceOverview() {
       <Load q={q}>{(d) => (
         <>
           <Panel><Facts items={[['Fees charged', money(d.expected)], ['Collected', money(d.collected)], ['Still to collect', money(d.outstanding)], ['Collected so far', d.expected ? `${Math.round((d.collected / d.expected) * 100)}%` : 'No fees charged'], ['Payments waiting', d.pendingClaims]]} /></Panel>
+          <Panel title="Personal sessions"><Facts items={[['Charged', money(d.sessions.charged)], ['Collected', money(d.sessions.paid)], ['Still to collect', money(Math.max(0, d.sessions.charged - d.sessions.paid))]]} /><p className="soft">These amounts are not part of the fees above.</p></Panel>
           <div className="cols">
             <Panel title="Students"><Bars label="Students by payment" items={[['Paid in full', d.fullyPaid], ['Paid in part', d.partlyPaid], ['Not paid', d.unpaid], ['Overdue', d.overdue]]} /></Panel>
             <Panel title="Collected each month"><Bars label="Collected each month" format={money} items={Object.entries(d.byMonth as Record<string, number>).sort().slice(-12).map(([m, n]) => [month(m), n])} /></Panel>

@@ -18,8 +18,8 @@ export default function Login() {
           <Image source={require('../../assets/logo.png')} style={{ width: 72, height: 72 }} accessibilityIgnoresInvertColors alt="" />
           <T kind="h1" color="#001f54" style={{ fontSize: 38, lineHeight: 44 }}>LearnHub</T>
         </View>
-        {me && me.role !== 'STUDENT' ? (
-          <Card title="This app is for students"><T>Staff work on the LearnHub website. You can open it on this phone or on a computer.</T><Button label="Open the website" onPress={() => Linking.openURL(`${SERVER}/login`)} /><Button quiet label="Sign out" onPress={signOut} /></Card>
+        {me && me.role !== 'STUDENT' && me.role !== 'TEACHER' ? (
+          <Card title="This app is for students and teachers"><T>Other staff work on the LearnHub website. You can open it on this phone or on a computer.</T><Button label="Open the website" onPress={() => Linking.openURL(`${SERVER}/login`)} /><Button quiet label="Sign out" onPress={signOut} /></Card>
         ) : me ? (
           <Card title="Enter your code">
             <T>Open your authenticator app and type the 6-digit code for LearnHub.</T>

@@ -24,10 +24,12 @@ export function Timetable() {
       <Load q={q}>{(d) => (
         <>
           {d.events.length > 0 && <Panel title="Dates this week"><ul className="list">{d.events.map((e: any) => <li key={e.id}><span><strong>{e.title}</strong>, {word(e.kind).toLowerCase()}</span><span className="row">{fmtDate(e.startsAt)}{kigaliDay(e.startsAt) !== kigaliDay(e.endsAt) && ` to ${fmtDate(e.endsAt)}`}{me.permissions.includes('calendar.manage') && <Act label="Remove" confirm={`Remove ${e.title}?`} run={async () => { await api('DELETE', `/schedule/events/${e.id}`); await q.reload(); }} />}</span></li>)}</ul></Panel>}
-          {d.lessons.length === 0 && <p className="empty">No class is planned this week.</p>}
+          {d.lessons.length + d.sessions.length === 0 && <p className="empty">No class is planned this week.</p>}
           <div className="week">{Array.from({ length: 7 }, (_, i) => addDays(from, i)).map((day) => {
             const list = d.lessons.filter((l: any) => kigaliDay(l.startsAt) === day);
-            return list.length > 0 && <Panel key={day} title={fmtDay(`${day}T10:00:00Z`)}>{list.map((l: any) => <LessonCard key={l.id} l={l} manage={manage} reload={q.reload} />)}</Panel>;
+            const personal = d.sessions.filter((s: any) => kigaliDay(s.startsAt) === day);
+            return list.length + personal.length > 0 && <Panel key={day} title={fmtDay(`${day}T10:00:00Z`)}>{list.map((l: any) => <LessonCard key={l.id} l={l} manage={manage} reload={q.reload} />)}
+              {personal.map((s: any) => <article key={s.id} className="lesson own"><h3>{s.subject.name}</h3><p>{fmtTime(s.startsAt)} to {fmtTime(s.endsAt)}, online</p><p className="soft">Personal session with {me.role === 'TEACHER' ? s.student : s.teacher}</p>{s.status === 'ADMITTED' && <div className="row"><Link href={`/portal/session/${s.id}`}>Go to the session</Link></div>}</article>)}</Panel>;
           })}</div>
         </>
       )}</Load>
@@ -84,7 +86,7 @@ function Availability() {
   const q = useGet<any[]>('/schedule/availability');
   const save = async (periods: any[]) => { await api('PUT', '/schedule/availability', { periods: periods.map(({ day, startMin, endMin }) => ({ day, startMin, endMin })) }); await q.reload(); };
   return (
-    <Panel title="When you can teach"><p className="soft">The head teacher can place your classes only at these times.</p>
+    <Panel title="When you can teach"><p className="soft">The head teacher can place your classes only at these times, and students book personal sessions in them.</p>
       <Load q={q}>{(rows) => <>
         <Table caption="Availability" head={['Day', 'From', 'To', '']} empty="Add the times you can teach." rows={rows.map((p) => [DAYS[p.day - 1], clock(p.startMin), clock(p.endMin), <Act key="r" label={`Remove ${DAYS[p.day - 1]}`} run={() => save(rows.filter((x) => x !== p))} />])} />
         <Form button="Add time" done="Saved" fields={[{ name: 'day', label: 'Day', type: 'select', options: DAYS.map((d, i) => [String(i + 1), d]) }, { name: 'start', label: 'From', type: 'time' }, { name: 'end', label: 'To', type: 'time' }]} run={(v) => save([...rows, { day: Number(v.day), startMin: minutes(v.start), endMin: minutes(v.end) }])} />

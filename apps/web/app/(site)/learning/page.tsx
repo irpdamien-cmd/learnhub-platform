@@ -5,6 +5,7 @@ const TOPICS = [
   ['Notes and books', 'They sit under the video of the same chapter. Read them in your browser. Some can be downloaded to study without internet.'],
   ['Tests and exams', 'Answers are saved while you type. Most questions are marked at once, and teachers mark the written ones. If you do not pass, you can try three more times.'],
   ['Live classes', 'Join from your timetable. You get an email and a message in your account an hour before the class.'],
+  ['Personal live sessions', 'Book two hours alone with one of your teachers. You see the times when the teacher is free, the teacher admits you, and you both meet in a private video room.'],
   ['A monthly day at the office', 'Every month you come to the LearnHub office for classes with your teachers and leaders. The dates are in your account, and a reminder reaches you two days before.'],
   ['Reports', 'A weekly report shows what you finished, and your marks enter your school report as soon as they are released. Your head teacher signs your midterm and end-of-term reports, and you download them as PDF.'],
   ['A certificate at the end', 'When you complete the year or your course, Student Affairs prepares your certificate and it appears in your account.'],

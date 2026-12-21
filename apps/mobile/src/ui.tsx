@@ -1,3 +1,4 @@
+import { Picker } from '@react-native-picker/picker';
 import { type ReactNode, useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, type TextProps, TextInput, type TextInputProps, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,7 +45,7 @@ export function Note({ kind = 'plain', children }: { kind?: 'plain' | 'good' | '
   const [bg, ink] = { plain: [c.fill, c.ink], good: [c.goodBg, c.good], bad: [c.badBg, c.bad], wait: [c.waitBg, c.wait] }[kind] as [string, string];
   return <View accessibilityLiveRegion="polite" accessibilityRole={kind === 'bad' ? 'alert' : undefined} style={[s.note, { backgroundColor: bg }]}>{typeof children === 'string' ? <T color={ink}>{children}</T> : children}</View>;
 }
-const TONE: Record<string, 'good' | 'bad' | 'wait'> = { ACTIVE: 'good', VERIFIED: 'good', PAID: 'good', PRESENT: 'good', GRADED: 'good', REJECTED: 'bad', ABSENT: 'bad', OVERDUE: 'bad', CANCELLED: 'bad', PENDING: 'wait', LATE: 'wait', DUE: 'wait', SUBMITTED: 'wait', PENDING_GRADING: 'wait' };
+const TONE: Record<string, 'good' | 'bad' | 'wait'> = { REQUESTED: 'wait', ADMITTED: 'good', HELD: 'good', DECLINED: 'bad', ACTIVE: 'good', VERIFIED: 'good', PAID: 'good', PRESENT: 'good', GRADED: 'good', REJECTED: 'bad', ABSENT: 'bad', OVERDUE: 'bad', CANCELLED: 'bad', PENDING: 'wait', LATE: 'wait', DUE: 'wait', SUBMITTED: 'wait', PENDING_GRADING: 'wait' };
 export function Tag({ is, children, tone }: { is?: string; children?: string; tone?: 'good' | 'bad' | 'wait' }) {
   const c = useColors();
   const t = tone ?? (is ? TONE[is] : undefined);
@@ -60,11 +61,13 @@ export function Facts({ items }: { items: [string, string | number | null | unde
 
 /** The letters of the course as blocks with a lit face and a dark side, as on the website. */
 export function Blocks({ code }: { code: string }) {
+  // A long name gets smaller blocks, so that it stays on one line.
+  const k = Math.min(1, 5.5 / code.length);
   return (
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ flexDirection: 'row', gap: 10 }}>
-      {[...code].slice(0, 5).map((l, i) => (
-        <View key={i} style={{ width: 50, height: 52, borderRadius: 7, backgroundColor: i % 2 ? '#1f5bd0' : '#ffffff', borderRightWidth: 7, borderBottomWidth: 7, borderRightColor: i % 2 ? '#0b3a94' : '#c3cfe6', borderBottomColor: i % 2 ? '#08296b' : '#93a5cc', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${[-5, 3, -2, 4, -4][i]}deg` }] }}>
-          <Text allowFontScaling={false} style={[heavy, { fontFamily: FONT.display, fontSize: 28, lineHeight: 34, color: i % 2 ? '#ffffff' : '#001f54' }]}>{l}</Text>
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden style={{ flexDirection: 'row', gap: 10 * k }}>
+      {[...code].map((l, i) => (
+        <View key={i} style={{ width: 50 * k, height: 52 * k, borderRadius: 7, backgroundColor: i % 2 ? '#1f5bd0' : '#ffffff', borderRightWidth: 7 * k, borderBottomWidth: 7 * k, borderRightColor: i % 2 ? '#0b3a94' : '#c3cfe6', borderBottomColor: i % 2 ? '#08296b' : '#93a5cc', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: `${[-5, 3, -2, 4, -4][i % 5]}deg` }] }}>
+          <Text allowFontScaling={false} style={[heavy, { fontFamily: FONT.display, fontSize: 28 * k, lineHeight: 34 * k, color: i % 2 ? '#ffffff' : '#001f54' }]}>{l}</Text>
         </View>
       ))}
     </View>
@@ -126,6 +129,21 @@ export function Field({ label, hint, ...p }: TextInputProps & { label: string; h
       <T kind="bold">{label}</T>
       <TextInput accessibilityLabel={label} accessibilityHint={hint} placeholderTextColor={c.soft} {...(p.secureTextEntry ? { autoCapitalize: 'none' as const, autoCorrect: false, spellCheck: false } : {})} {...p} style={[s.input, { color: c.ink, borderColor: c.soft, backgroundColor: c.card }, p.multiline && { minHeight: 160, textAlignVertical: 'top' }]} />
       {hint && <T kind="soft">{hint}</T>}
+    </View>
+  );
+}
+/** One of many. With `needed`, a value is always chosen. */
+export function Select({ label, value, items, onChange, needed }: { label: string; value: string; items: [value: string, text: string][]; onChange: (value: string) => void; needed?: boolean }) {
+  const c = useColors();
+  return (
+    <View style={{ gap: 4 }}>
+      <T kind="bold">{label}</T>
+      <View style={{ borderWidth: 1.5, borderColor: c.soft, borderRadius: 8, overflow: 'hidden' }}>
+        <Picker accessibilityLabel={label} selectedValue={value} onValueChange={(v) => onChange(String(v))} style={{ color: c.ink, backgroundColor: c.card, minHeight: 48, fontSize: 16.5, fontFamily: FONT.body, borderWidth: 0, paddingHorizontal: 10 }} dropdownIconColor={c.ink}>
+          {!needed && <Picker.Item label="Choose" value="" />}
+          {items.map(([v, text]) => <Picker.Item key={v} label={text} value={v} />)}
+        </Picker>
+      </View>
     </View>
   );
 }

@@ -100,7 +100,7 @@ footer p{max-width:72ch;margin:0 0 8px}
     $('page').replaceChildren(...list.map((x, i) => new Option(x.title, i, false, i === at)));
     $('back').disabled = at === 0;
     $('next').disabled = at === list.length - 1;
-    $('note').textContent = group === 'APP' ? 'The student app for Android and iPhone.' : narrow.matches ? 'Shown as it looks on a phone.' : 'Shown as it looks on a computer.';
+    $('note').textContent = group === 'APP' ? 'The app for Android and iPhone.' : narrow.matches ? 'Shown as it looks on a phone.' : 'Shown as it looks on a computer.';
     for (const b of $('groups').children) b.setAttribute('aria-pressed', b.dataset.g === group);
     const hash = `#${slug(group, s)}`;
     if (location.hash !== hash) location.hash = hash;

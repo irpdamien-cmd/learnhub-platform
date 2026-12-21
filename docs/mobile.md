@@ -1,11 +1,13 @@
 # Mobile app
 
-A native app for students, for Android and iPhone, in `apps/mobile`. It uses the same backend as the website. Staff are sent to the website.
+A native app for students and teachers, for Android and iPhone, in `apps/mobile`. It uses the same backend as the website. Students have all their work in it. Teachers have their personal sessions, their timetable and their messages; lessons, tests and marks are on the website. Other staff are sent to the website.
 
 | Area | What the app does |
 |---|---|
 | Sign-in | Email and password, and a code if it is on. The session key is in the phone's secure store. |
 | Lessons | Video streaming without download, PDF notes, progress. Notes that the teacher marked as downloadable can be kept for reading without a connection. |
+| Videos from YouTube | They play inside the lesson. Links that lead out of the player stay closed. The student presses a button when the video is finished |
+| Personal sessions | Students book, pay, join and cancel. Teachers admit, decline, open and end |
 | Tests | All eight question types, saving while you write, the server's clock, the same results and retakes as the website |
 | Classes | Timetable, calendar, online class inside the app with attendance |
 | Fees | Balance, where to pay, sending payment details, receipts |
@@ -17,7 +19,7 @@ Screenshots are blocked during video and tests on Android. On iPhone the picture
 
 During an exam with a camera, the app shows the student their own picture and reports if the camera stops or if the student leaves the app. It does not look for faces or poor light; only the website does that. The same four warnings and review by a person apply.
 
-A web view is used in two places only: to draw PDF pages, with a page that ships inside the app, and for the video room of the meeting server.
+A web view is used in three places only: to draw PDF pages, with a page that ships inside the app, for the YouTube player, and for the video room of the meeting server.
 
 ## Build it for phones
 

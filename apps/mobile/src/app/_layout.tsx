@@ -32,7 +32,7 @@ export default function Root() {
   useEffect(() => onPushOpened(() => router.push('/messages')), [router]);
   if (!ready) return null;
 
-  const inside = !!me && me.role === 'STUDENT' && (!me.mfaEnabled || me.mfaPassed);
+  const inside = !!me && (me.role === 'STUDENT' || me.role === 'TEACHER') && (!me.mfaEnabled || me.mfaPassed);
   return (
     <MeContext.Provider value={{ me, reload, offline }}>
       <StatusBar style="light" />
@@ -43,6 +43,9 @@ export default function Root() {
           <Stack.Screen name="exam/[id]" options={{ headerShown: false, gestureEnabled: false }} />
           <Stack.Screen name="result/[id]" options={{ title: 'Result' }} />
           <Stack.Screen name="live/[id]" options={{ title: 'Live class' }} />
+          <Stack.Screen name="sessions" options={{ title: 'Personal sessions' }} />
+          <Stack.Screen name="book" options={{ title: 'Book a session' }} />
+          <Stack.Screen name="session/[id]" options={{ title: 'Personal session' }} />
           <Stack.Screen name="fees" options={{ title: 'My fees' }} />
           <Stack.Screen name="reports" options={{ title: 'Reports and attendance' }} />
           <Stack.Screen name="papers" options={{ title: 'My papers' }} />

@@ -10,8 +10,8 @@ const PAGES = {
     groups: { SITE: 'Public website', STUDENT: 'Student', TEACHER: 'Teacher', HEAD_OF_SCHOOL: 'Head of School', STUDENT_AFFAIRS: 'Student Affairs', ACCOUNTANT: 'Accountant', MAIN_ADMIN: 'Main Administrator' },
   },
   'app.html': {
-    title: 'LearnHub mobile app demo', about: 'the LearnHub student app for Android and iPhone',
-    intro: 'This is the app students use on Android phones and iPhones. Press Sign in, then use the menu at the bottom.', groups: { APP: 'Phone app' },
+    title: 'LearnHub mobile app demo', about: 'the LearnHub app for students and teachers on Android and iPhone',
+    intro: 'This is the app for Android phones and iPhones. Press Sign in, then use the menu at the bottom. The last pages of the list show what a teacher sees.', groups: { APP: 'Phone app' },
   },
 };
 

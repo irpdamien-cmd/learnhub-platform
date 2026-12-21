@@ -6,7 +6,7 @@ export function proxy(request: NextRequest) {
   const dev = process.env.NODE_ENV === 'development';
   const policy = [
     "default-src 'self'", `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ''}`, "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:", "media-src 'self' blob:", "worker-src 'self' blob:", `connect-src 'self'${dev ? ' ws:' : ''}`, "frame-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
+    "img-src 'self' data: blob: https://i.ytimg.com", "media-src 'self' blob:", "worker-src 'self' blob:", `connect-src 'self'${dev ? ' ws:' : ''}`, "frame-src 'self' https://www.youtube-nocookie.com", "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'",
   ].join('; ');
   const headers = new Headers(request.headers);
   headers.set('x-nonce', nonce);

@@ -186,7 +186,7 @@ async function demo(password?: string): Promise<void> {
   await material(teacher.id, 'MATH001', sequences.id, 'VIDEO', 'Sample video (test picture)', 'Check that video streaming works', videoKey, 'APPROVED');
 
   // The second way to add a video: it stays on YouTube and plays inside LearnHub. This one is free to share (Blender Foundation).
-  const film = await db.material.create({ data: { schoolId: own.id, shared: true, subjectId: subject.BIO003!.id, chapterId: cells.id, authorId: teacher2.id, kind: 'VIDEO', title: 'Sample video from YouTube', objective: 'See a YouTube video play inside LearnHub' } });
+  const film = await db.material.create({ data: { schoolId: own.id, shared: true, subjectId: subject.BIO003!.id, chapterId: cells.id, authorId: teacher2.id, kind: 'VIDEO', title: 'A film from YouTube', objective: 'See a YouTube video play inside LearnHub' } });
   const onYoutube = await db.materialVersion.create({ data: { materialId: film.id, version: 1, youtubeId: 'aqz-KE-bpKQ', fileName: 'youtu.be/aqz-KE-bpKQ', mime: 'video/youtube', size: 0, status: 'APPROVED', submittedAt: new Date(), reviewedAt: new Date(), videoState: 'READY', durationSeconds: 635, exceptionReason: 'Short sample for the demo' } });
   await db.material.update({ where: { id: film.id }, data: { publishedId: onYoutube.id } });
 

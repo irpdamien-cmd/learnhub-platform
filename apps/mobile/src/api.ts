@@ -111,6 +111,7 @@ export const money = (n: number) => `${String(Math.round(n)).replace(/\B(?=(\d{3
 
 const WORDS: Record<string, string> = {
   AWAITING_PAYMENT: 'Waiting for payment', PENDING: 'Waiting', SUBMITTED: 'Sent', PENDING_GRADING: 'Being marked', UNDER_REVIEW: 'Under review', VOIDED: 'Cancelled after review', IN_PROGRESS: 'In progress',
+  REQUESTED: 'Waiting for the teacher', HELD: 'Held', DECLINED: 'Declined', EXPIRED: 'Not answered in time',
   EKASH: 'eKash', MOMO: 'Mobile Money', EXAM_PREP: 'Exam preparation', MOCK_NATIONAL: 'Mock national exam', OVERDUE: 'Overdue', VERIFIED: 'Confirmed', REJECTED: 'Not confirmed',
 };
 export const word = (k: string | null | undefined) => (k ? (WORDS[k] ?? (k.charAt(0) + k.slice(1).toLowerCase()).replace(/_/g, ' ')) : '');

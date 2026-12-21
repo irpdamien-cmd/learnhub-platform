@@ -42,6 +42,10 @@
 .codes button { font: 700 clamp(1.8rem, 1rem + 2.2vw, 3.1rem)/1.15 var(--font-display); color: #001f54; padding: 0 0.12em; border-radius: 0.12em; }
 .codes button:hover { text-decoration: underline; text-decoration-thickness: 0.08em; }
 .codes button[aria-pressed='true'] { background: #001f54; color: #fff; text-decoration: none; }
+.codes.long button { font-size: clamp(1.4rem, 0.9rem + 1.6vw, 2.2rem); }
+.levels { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.levels button { font-weight: 700; color: #001f54; border: 2px solid #001f54; border-radius: 0.4rem; padding: 0.35rem 0.9rem; min-height: 2.75rem; }
+.levels button[aria-pressed='true'] { background: #001f54; color: #fff; }
 .finder :focus-visible { outline-color: #001f54; }
 .picked { margin-top: 1.4rem; background: #001f54; color: #fff; border-radius: 0.6rem; padding: 1.2rem 1.3rem; display: grid; gap: 0.65rem; min-height: 13.5rem; align-content: start; }
 .picked h3 { font-size: 1.5rem; }
@@ -62,6 +66,7 @@
 .split { display: grid; gap: 2rem clamp(2rem, 4vw, 4rem); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
 .course { border-top: 2px solid var(--ink); padding: 1rem 0 1.6rem; display: grid; gap: 0.3rem 1.5rem; grid-template-columns: 8rem minmax(0, 1fr) auto; align-items: start; }
 .course > strong { font: 700 2.1rem/1 var(--font-display); }
+.course > strong.small { font-size: 1.25rem; overflow-wrap: anywhere; }
 @media (max-width: 44rem) { .course { grid-template-columns: 1fr; } }
 .site-foot { background: #001f54; color: #fff; padding: 2.5rem clamp(1rem, 4vw, 3.5rem); display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
 .site-foot > div { display: grid; gap: 0.45rem; align-content: start; justify-items: start; }

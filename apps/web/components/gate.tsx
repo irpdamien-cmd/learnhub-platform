@@ -4,7 +4,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useState } from 'react';
 import { api, ApiError, word } from '@/lib/api';
+import { onlyFor } from '@/lib/prices';
 import { Form, notify } from './ui';
+import { Who } from './who';
 
 const PASSWORD_HINT = 'At least 10 characters, with a number or symbol.';
 /** Only a path on this site is accepted, so a link cannot send people elsewhere after signing in. */
@@ -54,13 +56,16 @@ export function Login({ demo }: { demo: boolean }) {
 export function Register() {
   const course = useSearchParams().get('course');
   const [email, setEmail] = useState('');
+  const [type, setType] = useState('');
+  // A primary or professional course already answers the question.
+  useEffect(() => { if (course) void api('GET', '/public/site').then((s) => setType((t) => t || onlyFor(s.combinations.find((c: any) => c.code === course)?.kind) || ''), () => {}); }, [course]);
   if (email) return <div className="gate"><h1>Check your email</h1><p>We sent a link to <strong>{email}</strong>. Open it to confirm your address, then sign in to fill in your application.</p><p className="soft">The link works for 24 hours. Look in your spam folder if you do not see it.</p></div>;
   return (
     <div className="gate"><h1>Create your account</h1><p>You will use it to apply{course ? ` for ${course}` : ''}, pay and learn.</p>
-      <Form button="Create account" run={async ({ agree: _, ...v }) => { if (course) sessionStorage.setItem('course', course); await api('POST', '/auth/register', v); setEmail(v.email); }} fields={[
-        { name: 'fullName', label: 'Full name', auto: 'name', hint: 'As written on your ID.' }, { name: 'email', label: 'Email', type: 'email', auto: 'email' }, { name: 'phone', label: 'Phone', type: 'tel', auto: 'tel' },
+      <Form button="Create account" run={async ({ agree: _, ...v }) => { if (course) sessionStorage.setItem('course', course); await api('POST', '/auth/register', { ...v, learnerType: type }); setEmail(v.email); }} fields={[
+        { name: 'fullName', label: 'Full name', auto: 'name', hint: 'The student’s name, as written on the ID or school papers.' }, { name: 'email', label: 'Email', type: 'email', auto: 'email', hint: 'Each student needs a different email. A parent may use their own.' }, { name: 'phone', label: 'Phone', type: 'tel', auto: 'tel' },
         { name: 'password', label: 'Password', type: 'password', auto: 'new-password', hint: PASSWORD_HINT }, { name: 'agree', label: 'I agree that LearnHub may keep and use my data as explained on the privacy page.', type: 'checkbox', required: true },
-      ]} />
+      ]} before={<Who value={type} onChange={setType} />} />
       <p className="row"><Link href="/privacy">Read the privacy page</Link><Link href="/login">I already have an account</Link></p>
     </div>
   );

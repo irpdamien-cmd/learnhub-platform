@@ -35,9 +35,9 @@ export function Panel({ title, actions, children }: { title?: ReactNode; actions
 }
 
 const TONES: Record<string, string> = {
-  ACTIVE: 'good', APPROVED: 'good', VERIFIED: 'good', ACCEPTED: 'good', PAID: 'good', GRADED: 'good', PRESENT: 'good', HELD: 'good', READY: 'good', COMPLETED: 'good', SENT: 'good',
-  REJECTED: 'bad', OVERDUE: 'bad', SUSPENDED: 'bad', ABSENT: 'bad', FAILED: 'bad', VOIDED: 'bad', CANCELLED: 'bad',
-  SUBMITTED: 'wait', PENDING: 'wait', AWAITING_PAYMENT: 'wait', DOCUMENTS_REQUESTED: 'wait', UNDER_REVIEW: 'wait', LATE: 'wait', PENDING_GRADING: 'wait', QUEUED: 'wait', PROCESSING: 'wait',
+  ACTIVE: 'good', ADMITTED: 'good', APPROVED: 'good', VERIFIED: 'good', ACCEPTED: 'good', PAID: 'good', GRADED: 'good', PRESENT: 'good', HELD: 'good', READY: 'good', COMPLETED: 'good', SENT: 'good',
+  REJECTED: 'bad', OVERDUE: 'bad', SUSPENDED: 'bad', ABSENT: 'bad', FAILED: 'bad', VOIDED: 'bad', CANCELLED: 'bad', DECLINED: 'bad',
+  REQUESTED: 'wait', SUBMITTED: 'wait', PENDING: 'wait', AWAITING_PAYMENT: 'wait', DOCUMENTS_REQUESTED: 'wait', UNDER_REVIEW: 'wait', LATE: 'wait', PENDING_GRADING: 'wait', QUEUED: 'wait', PROCESSING: 'wait',
 };
 export function Tag({ is, children }: { is?: string | null; children?: ReactNode }) {
   return <span className={`tag ${TONES[is ?? ''] ?? ''}`}>{children ?? word(is)}</span>;
@@ -100,8 +100,8 @@ export function Input({ f, value, onChange, error }: { f: Field; value?: any; on
  * A complete form: labels, server messages beside each field, and one button.
  * Values arrive typed: numbers as numbers, empty optional fields left out, files as File.
  */
-export function Form({ fields, button, run, done, initial = {}, children, className = '' }: {
-  fields: Field[]; button: string; run: (values: any) => Promise<unknown>; done?: string; initial?: Record<string, any>; children?: ReactNode; className?: string;
+export function Form({ fields, button, run, done, initial = {}, children, before, className = '' }: {
+  fields: Field[]; button: string; run: (values: any) => Promise<unknown>; done?: string; initial?: Record<string, any>; children?: ReactNode; before?: ReactNode; className?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
@@ -133,6 +133,7 @@ export function Form({ fields, button, run, done, initial = {}, children, classN
       } finally { setBusy(false); }
     }}>
       {error && <div className="note bad wide" role="alert" tabIndex={-1}>{other.length > 0 ? other.map((m) => <p key={m}>{m}</p>) : <p>{error.message}</p>}{error.detail?.problems && <ul>{error.detail.problems.map((p: string) => <li key={p}>{p}</li>)}</ul>}{error.detail?.conflicts?.length > 1 && <ul>{error.detail.conflicts.slice(1, 6).map((p: string) => <li key={p}>{p}</li>)}</ul>}</div>}
+      {before}
       {fields.map((f) => <Input key={`${round}-${f.name}`} f={f} value={initial[f.name]} error={error?.fields[f.name]} />)}
       <Fragment key={round}>{children}</Fragment>
       <div className="wide"><button className="btn" disabled={busy}>{busy ? 'Please wait…' : button}</button></div>
