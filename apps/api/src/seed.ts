@@ -102,15 +102,15 @@ async function demo(password?: string): Promise<void> {
         email, fullName, role: 'STUDENT', status: 'ACTIVE', passwordHash,
         application: {
           create: {
-            schoolId, combinationId, programme: 'ONLINE', status: 'APPROVED', reference: `APP-DEMO-${String(i).padStart(5, '0')}`, submittedAt: new Date(), decidedAt: new Date(), decidedById: affairs.id,
+            schoolId, combinationId, programme: 'ONLINE', status: 'APPROVED', learnerType: 'PRIVATE_CANDIDATE', reference: `APP-DEMO-${String(i).padStart(5, '0')}`, submittedAt: new Date(), decidedAt: new Date(), decidedById: affairs.id,
             personal: { fullName, birthDate: '2000-01-01', gender: i % 2 ? 'FEMALE' : 'MALE', nationality: 'Rwandan', idType: 'PASSPORT', idNumber: `DEMO${i}`, phone: '+250000000000', province: 'Demo', district: 'Demo', sector: 'Demo', cell: 'Demo' },
             guardian: { fullName: 'Demo Guardian', relationship: 'Parent', phone: '+250000000000', address: 'Demo' },
-            academic: { previousSchool: 'Demo School', highestLevel: 'O_LEVEL', oLevelYear: 2018, examYear: 2027, privateCandidate: true },
+            academic: { previousSchool: 'Demo School', highestLevel: 'O_LEVEL', oLevelYear: 2018, examYear: 2027 },
           },
         },
       },
     });
-    const student = await db.student.create({ data: { userId: user.id, schoolId, combinationId, classId } });
+    const student = await db.student.create({ data: { userId: user.id, learnerType: 'PRIVATE_CANDIDATE', schoolId, combinationId, classId } });
     await db.$transaction(async (tx) => {
       await finance.billTerm(tx, student.id, term.id, admin.id);
       if (paid) {
@@ -123,7 +123,7 @@ async function demo(password?: string): Promise<void> {
     });
     return { ...student, userId: user.id };
   };
-  const students = [];
+  const students: Awaited<ReturnType<typeof person>>[] = [];
   for (let i = 1; i <= 12; i++) students.push(await person(i, own.id, mcb.id, classA.id, [60_000, 110_000, 11_000, 55_000][i % 4]!));
   for (let i = 13; i <= 18; i++) students.push(await person(i, partner.id, meg.id, classB.id, i % 2 ? 50_000 : 25_000));
   for (const [i, s] of students.entries()) {
@@ -137,12 +137,24 @@ async function demo(password?: string): Promise<void> {
   const applicant = await db.user.create({ data: { email: 'applicant@demo.learnhub.test', fullName: 'Demo Applicant', role: 'STUDENT', status: 'ACTIVE', passwordHash } });
   const waiting = await db.application.create({
     data: {
-      userId: applicant.id, schoolId: own.id, combinationId: mcb.id, programme: 'ONLINE', status: 'SUBMITTED', submittedAt: new Date(), reference: 'APP-DEMO-00020',
+      userId: applicant.id, learnerType: 'PRIVATE_CANDIDATE', schoolId: own.id, combinationId: mcb.id, programme: 'ONLINE', status: 'SUBMITTED', submittedAt: new Date(), reference: 'APP-DEMO-00020',
       personal: { fullName: 'Demo Applicant', birthDate: '2001-05-04', gender: 'FEMALE', nationality: 'Rwandan', idType: 'PASSPORT', idNumber: 'DEMO20', phone: '+250000000000', province: 'Demo', district: 'Demo', sector: 'Demo', cell: 'Demo' },
       guardian: { fullName: 'Demo Guardian', relationship: 'Parent', phone: '+250000000000', address: 'Demo' },
-      academic: { previousSchool: 'Demo School', highestLevel: 'O_LEVEL', oLevelYear: 2019, examYear: 2027, privateCandidate: true },
+      academic: { previousSchool: 'Demo School', highestLevel: 'O_LEVEL', oLevelYear: 2019, examYear: 2027 },
     },
   });
+  // A primary student sends a photo only.
+  const p4 = await db.combination.findUniqueOrThrow({ where: { code: 'P4' } });
+  const pupil = await db.user.create({ data: { email: 'pupil@demo.learnhub.test', fullName: 'Demo Pupil', role: 'STUDENT', status: 'ACTIVE', passwordHash } });
+  const pupilApplication = await db.application.create({
+    data: {
+      userId: pupil.id, learnerType: 'PRIMARY', schoolId: own.id, combinationId: p4.id, programme: 'ONLINE', status: 'SUBMITTED', submittedAt: new Date(), reference: 'APP-DEMO-00021',
+      personal: { fullName: 'Demo Pupil', birthDate: '2016-05-04', gender: 'MALE', nationality: 'Rwandan', phone: '+250000000000', province: 'Demo', district: 'Demo', sector: 'Demo', cell: 'Demo' },
+      guardian: { fullName: 'Demo Guardian', relationship: 'Parent', phone: '+250000000000', address: 'Demo' }, academic: { previousSchool: 'Demo Primary School' },
+    },
+  });
+  const pupilPhoto = await silhouette(21);
+  await db.document.create({ data: { applicationId: pupilApplication.id, type: 'PASSPORT_PHOTO', fileName: 'demo-photo.png', mime: 'image/png', size: pupilPhoto.length, storageKey: await put(storage, 'documents', pupilPhoto), sha256: sha256(pupilPhoto) } });
   for (const type of ['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT'] as const) {
     const photo = type === 'PASSPORT_PHOTO';
     const bytes = photo ? await silhouette(20) : await pdf(`DEMO ${type.replaceAll('_', ' ')}`, ['This is an invented document for testing. It belongs to nobody.']);
@@ -172,6 +184,11 @@ async function demo(password?: string): Promise<void> {
   await mkdir(dirname(storage.path(videoKey)), { recursive: true });
   execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=24:duration=90', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=90', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-af', 'volume=0.05', '-f', 'mp4', storage.path(videoKey)]);
   await material(teacher.id, 'MATH001', sequences.id, 'VIDEO', 'Sample video (test picture)', 'Check that video streaming works', videoKey, 'APPROVED');
+
+  // The second way to add a video: it stays on YouTube and plays inside LearnHub. This one is free to share (Blender Foundation).
+  const film = await db.material.create({ data: { schoolId: own.id, shared: true, subjectId: subject.BIO003!.id, chapterId: cells.id, authorId: teacher2.id, kind: 'VIDEO', title: 'Sample video from YouTube', objective: 'See a YouTube video play inside LearnHub' } });
+  const onYoutube = await db.materialVersion.create({ data: { materialId: film.id, version: 1, youtubeId: 'aqz-KE-bpKQ', fileName: 'youtu.be/aqz-KE-bpKQ', mime: 'video/youtube', size: 0, status: 'APPROVED', submittedAt: new Date(), reviewedAt: new Date(), videoState: 'READY', durationSeconds: 635, exceptionReason: 'Short sample for the demo' } });
+  await db.material.update({ where: { id: film.id }, data: { publishedId: onYoutube.id } });
 
   // ── Assessments: the questions and answers are real mathematics, the results are invented ──
   const q = (chapterId: string, type: 'MULTIPLE_CHOICE' | 'NUMERICAL' | 'TRUE_FALSE' | 'ESSAY' | 'SHORT_ANSWER', prompt: string, options: object, key: object, explanation: string | null) =>
@@ -210,6 +227,22 @@ async function demo(password?: string): Promise<void> {
       if (past) await db.attendance.createMany({ data: students.slice(0, 12).map((s, i) => ({ lessonId: lesson.id, studentId: s.id, recordedById: t.id, status: i === 11 ? ('ABSENT' as const) : (i + week + offset) % 7 === 0 ? ('LATE' as const) : ('PRESENT' as const) })) });
     }
   }
+  // ── Personal sessions: one paid, and two that wait for the teachers ──
+  const personal = async (i: number, t: { id: string }, code: string, days: number, at: number, topic: string, admitted: boolean) => {
+    const student = students[i]!;
+    const date = addDays(today, days);
+    const s = await db.personalSession.create({ data: { studentId: student.id, subjectId: subject[code]!.id, teacherId: t.id, topic, price: 5_000, startsAt: kigaliTime(date, at), endsAt: kigaliTime(date, at + 120), ...(admitted ? { status: 'ADMITTED', decidedById: t.id, decidedAt: new Date() } : {}) } });
+    if (!admitted) return;
+    const reference = `DEMOSESSION${i}`;
+    await db.ledgerEntry.create({ data: { studentId: student.id, sessionId: s.id, kind: 'CHARGE', amount: 5_000, reference: `SESSION:${s.id}`, description: `Personal session, ${subject[code]!.name}`, createdById: t.id } });
+    const claim = await db.paymentClaim.create({ data: { studentId: student.id, sessionId: s.id, amount: 5_000, channel: 'EKASH', reference, paidAt: new Date(), status: 'VERIFIED', submittedById: student.userId, reviewedById: accountant.id, reviewedAt: new Date() } });
+    const entry = await db.ledgerEntry.create({ data: { studentId: student.id, sessionId: s.id, kind: 'PAYMENT', amount: 5_000, channel: 'EKASH', reference, claimId: claim.id, description: `Payment by eKash, personal session of ${subject[code]!.name}`, createdById: accountant.id } });
+    await db.receipt.create({ data: { entryId: entry.id, number: `RCT-DEMO-S${String(i).padStart(4, '0')}` } });
+  };
+  await personal(0, teacher, 'MATH001', 2, 840, 'I do not understand the sum of a geometric series.', true);
+  await personal(0, teacher2, 'CHEM002', 3, 600, 'Please explain electron configuration again.', false);
+  await personal(1, teacher, 'MATH001', 3, 840, 'Practice with logarithm equations.', false);
+
   // ── Agreements, documents, the monthly class and a certificate ──
   for (const audience of ['STUDENT', 'TEACHER', 'STAFF'] as const) {
     const agreement = await db.agreement.findFirstOrThrow({ where: { audience }, orderBy: { version: 'desc' } });

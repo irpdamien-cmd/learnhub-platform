@@ -51,23 +51,23 @@ test('invalid amounts and plans are rejected', () => {
 });
 
 const applicant = {
-  examYear: 2027,
   combinationOpen: true,
   requiredDocuments: ['NATIONAL_ID'],
   suppliedDocuments: ['NATIONAL_ID'],
 };
 
 test('O-Level holders need five years by default', () => {
-  assert.equal(checkEligibility({ ...applicant, oLevelYear: 2022 }).eligible, true);
-  assert.equal(checkEligibility({ ...applicant, oLevelYear: 2023 }).eligible, false);
+  assert.equal(checkEligibility({ ...applicant, exam: { examYear: 2027, oLevelYear: 2022 } }).eligible, true);
+  assert.equal(checkEligibility({ ...applicant, exam: { examYear: 2027, oLevelYear: 2023 } }).eligible, false);
+  assert.equal(checkEligibility(applicant).eligible, true, 'nobody else waits');
 });
 
 test('a previous A-Level candidate is judged on the A-Level year', () => {
-  assert.equal(checkEligibility({ ...applicant, oLevelYear: 2023, aLevelYear: 2026 }).eligible, true);
+  assert.equal(checkEligibility({ ...applicant, exam: { examYear: 2027, oLevelYear: 2023, aLevelYear: 2026 } }).eligible, true);
 });
 
 test('closed combinations and missing documents are reported', () => {
-  const r = checkEligibility({ ...applicant, oLevelYear: 2015, combinationOpen: false, suppliedDocuments: [] });
+  const r = checkEligibility({ ...applicant, exam: { examYear: 2027, oLevelYear: 2015 }, combinationOpen: false, suppliedDocuments: [] });
   assert.equal(r.problems.length, 2);
 });
 

@@ -21,7 +21,7 @@ after(async () => {
 const details = (n: number) => ({
   personal: { fullName: `Applicant ${n}`, birthDate: '2001-02-03', gender: 'FEMALE', nationality: 'Rwandan', idType: 'NATIONAL_ID', idNumber: String(1200180000000000 + n), phone: '+250780000000', province: 'Kigali', district: 'Kicukiro', sector: 'Test', cell: 'Test' },
   guardian: { fullName: 'Parent', relationship: 'Mother', phone: '+250780000001', address: 'Kigali' },
-  academic: { previousSchool: 'A school', highestLevel: 'O_LEVEL', oLevelYear: 2018, examYear: 2027, privateCandidate: true },
+  academic: { previousSchool: 'A school', highestLevel: 'O_LEVEL', oLevelYear: 2018, examYear: 2027 },
 });
 
 /** Register, confirm email, apply, be approved. */
@@ -33,7 +33,7 @@ async function approved(n: number, school = w.own.id, officer = w.as.affairs): P
   const mail = await db.notification.findFirstOrThrow({ where: { userId: user.id, template: 'account.verify' } });
   ok(await me.post('/auth/verify', { token: linkToken(mail.body) }));
   await me.login(email);
-  ok(await me.patch('/application', { schoolId: school, combinationId: w.mcb.id, programme: 'ONLINE', ...details(n) }));
+  ok(await me.patch('/application', { schoolId: school, combinationId: w.mcb.id, programme: 'ONLINE', learnerType: 'PRIVATE_CANDIDATE', ...details(n) }));
   for (const type of ['NATIONAL_ID', 'O_LEVEL_RESULT']) ok(await me.upload(`/application/documents?type=${type}`, PDF, 'scan.pdf'), 201);
   ok(await me.upload('/application/documents?type=PASSPORT_PHOTO', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(50)]), 'photo.png'), 201);
   ok(await me.post('/application/submit'));
@@ -214,7 +214,7 @@ describe('admission and payment', () => {
 
   test('a course outside the NESA list is open, but the notice must be accepted', async () => {
     const bcg = await db.combination.findUniqueOrThrow({ where: { code: 'BCG' } });
-    await db.user.create({ data: { email: 'bcg@example.test', fullName: 'B', role: 'STUDENT', status: 'ACTIVE', passwordHash: w.passwordHash, application: { create: {} } } });
+    await db.user.create({ data: { email: 'bcg@example.test', fullName: 'B', role: 'STUDENT', status: 'ACTIVE', passwordHash: w.passwordHash, application: { create: { learnerType: 'PRIVATE_CANDIDATE' } } } });
     const me = await new Client(app).login('bcg@example.test');
     ok(await me.patch('/application', { schoolId: w.own.id, combinationId: bcg.id, programme: 'DAY', ...details(90) }));
     const r = await me.post('/application/submit');
@@ -222,6 +222,75 @@ describe('admission and payment', () => {
     assert.match(r.body.message, /notice/);
     ok(await me.patch('/application', { noticeAccepted: true }));
     assert.match((await me.post('/application/submit')).body.message, /documents are missing/);
+  });
+
+  const PHOTO = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(50)]);
+  /** A person who registered as this kind of student, with a course and no ID number. */
+  async function newcomer(n: number, type: string, code: string, extra: object) {
+    const email = `kind${n}@example.test`;
+    // One registers through the form. The others are created directly, because sign-ups from one address are limited.
+    if (n === 40) ok(await new Client(app).post('/auth/register', { email, fullName: `Kind ${n}`, password: PASSWORD, learnerType: type }), 202);
+    else await db.user.create({ data: { email, fullName: `Kind ${n}`, role: 'STUDENT', passwordHash: w.passwordHash, application: { create: { learnerType: type as 'PRIMARY' } } } });
+    const user = await db.user.update({ where: { email }, data: { status: 'ACTIVE' } });
+    const me = await new Client(app).login(email);
+    const course = await db.combination.findUniqueOrThrow({ where: { code } });
+    const { idType: _t, idNumber: _n, ...person } = details(n).personal;
+    ok(await me.patch('/application', { schoolId: w.own.id, combinationId: course.id, programme: 'ONLINE', noticeAccepted: true, personal: person, guardian: type === 'PROFESSIONAL' ? {} : details(n).guardian, ...extra }));
+    ok(await me.upload('/application/documents?type=PASSPORT_PHOTO', PHOTO, 'photo.png'), 201);
+    const decide = async () => {
+      const application = await db.application.findUniqueOrThrow({ where: { userId: user.id }, include: { documents: true } });
+      for (const d of application.documents) ok(await w.as.affairs.post(`/applications/documents/${d.id}/review`, { status: 'ACCEPTED' }));
+      return w.as.affairs.post(`/applications/${application.id}/decide`, { decision: 'APPROVE' });
+    };
+    return { me, user, course, decide };
+  }
+
+  test('primary and secondary students need no ID or result slip, and pay their own price', async () => {
+    for (const [n, type, code, academic, total] of [[40, 'PRIMARY', 'P4', { previousSchool: 'Primary school' }, 30_000], [41, 'SECONDARY', 'MCB', { previousSchool: 'Secondary school', currentClass: 'S5' }, 35_000]] as const) {
+      const s = await newcomer(n, type, code, { academic });
+      assert.deepEqual((await s.me.get('/application')).body.requiredDocuments, ['PASSPORT_PHOTO']);
+      ok(await s.me.post('/application/submit'));
+      ok(await s.decide());
+      assert.equal((await s.me.get('/finance/mine')).body.summary.totalFees, total, type);
+    }
+  });
+
+  test('a private candidate cannot send the application without an ID and the S3 slip', async () => {
+    const s = await newcomer(42, 'PRIVATE_CANDIDATE', 'MCB', { academic: details(42).academic });
+    const r = await s.me.post('/application/submit');
+    ok(r, 400);
+    assert.ok(r.body.fields.some((f: any) => f.path === 'personal.idNumber'), JSON.stringify(r.body));
+    ok(await s.me.patch('/application', { personal: details(42).personal }));
+    const second = await s.me.post('/application/submit');
+    ok(second, 400);
+    assert.match(second.body.message, /documents are missing/);
+  });
+
+  test('a course must fit the kind of student, and changing the answer takes the course away', async () => {
+    const s = await newcomer(43, 'PRIMARY', 'P1', { academic: { previousSchool: 'x' } });
+    ok(await s.me.patch('/application', { combinationId: w.mcb.id }), 400);
+    ok(await s.me.patch('/application', { learnerType: 'SECONDARY' }));
+    assert.equal((await s.me.get('/application')).body.combination, null);
+    ok(await s.me.post('/application/submit'), 400);
+  });
+
+  test('a professional course opens once the Main Administrator has set its price', async () => {
+    const s = await newcomer(44, 'PROFESSIONAL', 'AUTOCAD', { academic: {} });
+    ok(await s.me.post('/application/submit'));
+    const early = await s.decide();
+    ok(early, 409);
+    assert.match(early.body.message, /price of AutoCAD is not set/);
+    const price = { yearId: w.year.id, schoolKind: 'OWN', learnerType: null, combinationId: s.course.id };
+    ok(await w.as.accountant.put('/finance/fees', { ...price, code: 'COURSE', label: 'Course', amount: 150_000, frequency: 'ONCE' }), 403);
+    ok(await w.as.admin.put('/finance/fees', { ...price, learnerType: 'PRIMARY', code: 'COURSE', label: 'Course', amount: 1, frequency: 'ONCE' }), 400);
+    ok(await w.as.admin.put('/finance/fees', { ...price, code: 'COURSE', label: 'Course', amount: 150_000, frequency: 'ONCE' }));
+    ok(await w.as.admin.put('/finance/fees', { ...price, code: 'EXAM', label: 'Exam', amount: 20_000, frequency: 'ONCE' }));
+    ok(await s.decide());
+    assert.equal((await s.me.get('/finance/mine')).body.summary.totalFees, 170_000);
+    const exam = (await w.as.admin.get('/finance/fees')).body.find((f: any) => f.code === 'EXAM');
+    ok(await w.as.admin.del(`/finance/fees/${exam.id}`), 204);
+    const usual = (await w.as.admin.get('/finance/fees')).body.find((f: any) => f.learnerType === 'PRIMARY');
+    ok(await w.as.admin.del(`/finance/fees/${usual.id}`), 404);
   });
 
   test('files are checked by content, not by name', async () => {
@@ -512,6 +581,102 @@ describe('teaching', () => {
     ok(await player.get(path.replace(/\/(\d{10})\//, (_, e) => `/${Number(e) + 9999}/`)), 403);
     ok(await player.get(path.replace('master.m3u8', '..%2f..%2fx')), 404);
     ok(await pupil.me.get(`/library/${m.body.id}/file`), 403);
+  });
+
+  test('a video from YouTube goes through approval and opens in the library', async () => {
+    const t = w.as.teacher;
+    const m = await t.post('/content', { subjectId: w.subjects.MATH001, chapterId, kind: 'VIDEO', title: 'From YouTube', objective: 'x' });
+    ok(await t.post(`/content/${m.body.id}/youtube`, { link: 'https://example.com/watch?v=aqz-KE-bpKQ', minutes: 40 }), 400);
+    ok(await w.as.teacher2.post(`/content/${m.body.id}/youtube`, { link: 'https://youtu.be/aqz-KE-bpKQ', minutes: 40 }), 404);
+    const v = await t.post(`/content/${m.body.id}/youtube`, { link: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=5', minutes: 40 });
+    ok(v, 201);
+    ok(await t.post(`/content/${m.body.id}/submit`));
+    ok(await pupil.me.get(`/library/${m.body.id}/open`), 404);
+    ok(await w.as.head.post(`/content/versions/${v.body.id}/review`, { decision: 'APPROVE' }));
+    const open = await pupil.me.get(`/library/${m.body.id}/open`);
+    ok(open);
+    assert.equal(open.body.youtubeId, 'aqz-KE-bpKQ');
+    ok(await pupil.me.get(`/library/${m.body.id}/file`), 403);
+    ok(await pupil.me.post(`/library/${m.body.id}/progress`, { seconds: 1, done: true }));
+    assert.ok((await db.lessonProgress.findFirstOrThrow({ where: { studentId: pupil.studentId, materialId: m.body.id } })).completedAt);
+  });
+
+  test('personal session: booked, admitted by the teacher, paid apart from the fees, and opened', async () => {
+    const options = await pupil.me.get('/sessions/options');
+    ok(options);
+    assert.equal(options.body.price, 5_000);
+    const maths = options.body.subjects.find((s: any) => s.id === w.subjects.MATH001);
+    assert.equal(maths.teachers[0].id, w.users.teacher.id);
+    await db.teacherAvailability.deleteMany({ where: { teacherId: w.users.teacher.id } });
+    await db.teacherAvailability.createMany({ data: [1, 2, 3, 4, 5, 6, 7].map((day) => ({ teacherId: w.users.teacher.id, day, startMin: 480, endMin: 1020 })) });
+    const days = (await pupil.me.get(`/sessions/times?teacherId=${w.users.teacher.id}`)).body;
+    const pick = { subjectId: w.subjects.MATH001, teacherId: w.users.teacher.id, date: days[2].date, start: days[2].starts[0], blocks: 1, topic: 'Logarithms' };
+    ok(await pupil.me.post('/sessions', { ...pick, start: 60 }), 409);
+    const booked = await Promise.all([pupil.me.post('/sessions', pick), pupil.me.post('/sessions', pick)]);
+    assert.deepEqual(booked.map((r) => r.status).sort(), [201, 409], 'one hour is booked once');
+    const { id } = booked.find((r) => r.status === 201)!.body;
+
+    // Everyone in charge at this school hears of it, and nobody at the other school.
+    const told = await db.notification.findMany({ where: { template: { in: ['session.staff', 'session.requested'] } }, select: { userId: true } });
+    for (const who of ['admin', 'head', 'affairs', 'accountant', 'teacher'] as const) assert.ok(told.some((n) => n.userId === w.users[who].id), who);
+    assert.ok(!told.some((n) => n.userId === w.users.pHead.id || n.userId === w.users.teacher2.id));
+    ok(await outsider.me.post(`/sessions/${id}/cancel`, { note: 'x' }), 404);
+    assert.equal((await w.as.pHead.get('/sessions')).body.sessions.length, 0);
+    ok(await w.as.head.post(`/sessions/${id}/admit`), 403);
+    ok(await w.as.teacher2.post(`/sessions/${id}/admit`), 404);
+
+    const before = (await pupil.me.get('/finance/mine')).body.summary;
+    ok(await w.as.teacher.post(`/sessions/${id}/admit`));
+    ok(await w.as.teacher.post(`/sessions/${id}/decline`, { note: 'x' }), 409);
+    const after = (await pupil.me.get('/finance/mine')).body.summary;
+    assert.deepEqual([after.totalFees, after.balance, after.sessionsDue], [before.totalFees, before.balance, 5_000], 'the usual fees do not change');
+
+    const claim = (amount: string, reference: string) => pupil.me.upload('/finance/claims', PDF, 'p.pdf', { amount, channel: 'MOMO', reference, paidAt: w.today, sessionId: id });
+    ok(await claim('4000', 'SES1'), 400);
+    const paid = await claim('5000', 'SES2');
+    ok(paid, 201);
+    await db.personalSession.update({ where: { id }, data: { startsAt: new Date(Date.now() + 300_000), endsAt: new Date(Date.now() + 7_500_000) } });
+    ok(await w.as.teacher.post(`/sessions/${id}/join`), 409);
+    ok(await w.as.accountant.post(`/finance/claims/${paid.body.id}/verify`, { checkedAgainstRecords: true }));
+    const settled = (await pupil.me.get('/finance/mine')).body.summary;
+    assert.deepEqual([settled.paid, settled.sessionsDue], [before.paid, 0]);
+    ok(await pupil.me.post(`/sessions/${id}/join`), 409);
+    ok(await w.as.teacher.post(`/sessions/${id}/join`));
+    const room = await pupil.me.post(`/sessions/${id}/join`);
+    ok(room);
+    assert.match(room.body.url, /^https:\/\/meet\.example\.test\/learnhub-/);
+    ok(await w.as.head.post(`/sessions/${id}/join`), 403);
+    ok(await w.as.teacher.post(`/sessions/${id}/end`));
+    const o = (await w.as.accountant.get('/finance/overview')).body;
+    assert.deepEqual(o.sessions, { charged: 5_000, paid: 5_000 });
+  });
+
+  test('a cancelled session takes its charge back, and the money paid counts for the usual fees', async () => {
+    const days = (await pupil.me.get(`/sessions/times?teacherId=${w.users.teacher.id}&blocks=2`)).body;
+    const r = await pupil.me.post('/sessions', { subjectId: w.subjects.MATH001, teacherId: w.users.teacher.id, date: days[4].date, start: days[4].starts[0], blocks: 2, topic: 'x' });
+    ok(r, 201);
+    assert.equal(r.body.price, 10_000);
+    const clash = await w.as.head.post('/schedule/lessons', { classId, subjectId: w.subjects.MATH001, teacherId: w.users.teacher.id, online: true, from: days[4].date, to: days[4].date, start: days[4].starts[0], end: days[4].starts[0] + 60 });
+    ok(clash, 409);
+    assert.match(JSON.stringify(clash.body), /personal session/);
+    const before = (await pupil.me.get('/finance/mine')).body.summary;
+    ok(await w.as.teacher.post(`/sessions/${r.body.id}/admit`));
+    const c = await pupil.me.upload('/finance/claims', PDF, 'p.pdf', { amount: '10000', channel: 'MOMO', reference: 'SES3', paidAt: w.today, sessionId: r.body.id });
+    ok(await w.as.accountant.post(`/finance/claims/${c.body.id}/verify`, { checkedAgainstRecords: true }));
+    ok(await w.as.accountant.post(`/sessions/${r.body.id}/cancel`, { note: 'x' }), 403);
+    ok(await w.as.affairs.post(`/sessions/${r.body.id}/cancel`, { note: 'The teacher is ill' }));
+    const after = (await pupil.me.get('/finance/mine')).body.summary;
+    assert.deepEqual([after.totalFees, after.paid, after.sessionsDue], [before.totalFees, before.paid + 10_000, 0]);
+    ok(await pupil.me.post(`/sessions/${r.body.id}/cancel`, { note: 'x' }), 409);
+  });
+
+  test('a request nobody answers is closed once its time has come', async () => {
+    const days = (await pupil.me.get(`/sessions/times?teacherId=${w.users.teacher.id}`)).body;
+    const r = await pupil.me.post('/sessions', { subjectId: w.subjects.MATH001, teacherId: w.users.teacher.id, date: days[6].date, start: days[6].starts[0], blocks: 1, topic: 'x' });
+    ok(r, 201);
+    const { PersonalSessions } = await import('../dist/sessions.js');
+    await app.get(PersonalSessions).tidy(new Date(Date.now() + 40 * 86_400_000));
+    assert.equal((await db.personalSession.findUniqueOrThrow({ where: { id: r.body.id } })).status, 'CANCELLED');
   });
 
   test('a suspended student loses access at once', async () => {

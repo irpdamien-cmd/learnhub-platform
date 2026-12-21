@@ -30,6 +30,7 @@ export class DashboardController {
     if (student.status !== 'ACTIVE') return { student: { status: student.status, registrationNumber: student.registrationNumber }, account };
     const now = new Date();
     const library = await libraryFilter(this.db, student.id);
+    const sessions = await this.db.personalSession.findMany({ where: { studentId: student.id, status: { in: ['REQUESTED', 'ADMITTED'] }, endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, take: 3, select: { id: true, startsAt: true, status: true, subject: { select: { name: true } } } });
     const [lessons, assessments, materials, finished, marks, results] = await Promise.all([
       this.db.lesson.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', status: 'SCHEDULED', endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, take: 5, select: { id: true, startsAt: true, endsAt: true, online: true, subject: { select: { name: true } } } }),
       this.db.assessment.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', published: true, closesAt: { gt: now }, attempts: { none: { studentId: student.id, status: { not: 'IN_PROGRESS' } } } }, orderBy: { closesAt: 'asc' }, take: 5, select: { id: true, title: true, opensAt: true, closesAt: true, subject: { select: { name: true } } } }),
@@ -43,7 +44,7 @@ export class DashboardController {
     ]);
     return {
       student: { status: student.status, registrationNumber: student.registrationNumber, class: student.class?.name ?? null, combination: student.combination.name, code: student.combination.code },
-      account, lessons, assessments, results,
+      account, lessons, sessions, assessments, results,
       attendance: Object.fromEntries(marks.map((m) => [m.status, m._count])),
       progress: student.combination.subjects.map(({ subject }) => ({ ...subject, total: materials.find((m) => m.subjectId === subject.id)?._count ?? 0, done: finished.filter((f) => f.material.subjectId === subject.id).length })),
     };
@@ -60,9 +61,10 @@ export class DashboardController {
       this.db.material.findMany({ where: { authorId: me.id, versions: { some: { status: 'REJECTED' } } }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } }),
       this.db.materialVersion.count({ where: { status: 'SUBMITTED', material: { authorId: me.id } } }),
     ]);
+    const sessionsWaiting = await this.db.personalSession.count({ where: { teacherId: me.id, status: 'REQUESTED' } });
     const titles = await this.db.assessment.findMany({ where: { id: { in: toGrade.map((g) => g.assessmentId) } }, select: { id: true, title: true } });
     return {
-      classes, lessons, unmarked, toGrade: toGrade.map((g) => ({ id: g.assessmentId, title: titles.find((t) => t.id === g.assessmentId)?.title, count: g._count })),
+      sessionsWaiting, classes, lessons, unmarked, toGrade: toGrade.map((g) => ({ id: g.assessmentId, title: titles.find((t) => t.id === g.assessmentId)?.title, count: g._count })),
       rejected: rejected.filter((m) => m.versions[0]?.status === 'REJECTED').map((m) => ({ id: m.id, title: m.title, reason: m.versions[0]!.rejectionReason })), waiting,
     };
   }
@@ -93,8 +95,9 @@ export class DashboardController {
         WHERE t.status = 'GRADED' AND (${me.schoolId}::uuid IS NULL OR a."schoolId" = ${me.schoolId}::uuid) GROUP BY sub.name ORDER BY sub.name`),
     ]);
     const counts = (rows: { _count: number; status?: string; role?: string }[] | null) => rows && Object.fromEntries(rows.map((r) => [r.status ?? r.role, r._count]));
+    const sessionsWaiting = can('sessions.view') ? await this.db.personalSession.count({ where: { status: 'REQUESTED', student: school } }) : null;
     return {
-      students: counts(students), byCombination, applications: counts(applications), contentWaiting: content, integrityWaiting: integrity, reportsWaiting: reports, lessonsToday: lessons, absences,
+      sessionsWaiting, students: counts(students), byCombination, applications: counts(applications), contentWaiting: content, integrityWaiting: integrity, reportsWaiting: reports, lessonsToday: lessons, absences,
       schools, staff: counts(staff), marks,
       claimsWaiting: can('finance.verify') ? await this.db.paymentClaim.count({ where: { status: 'PENDING', student: school } }) : null,
       adjustmentsWaiting: can('finance.adjust') ? await this.db.adjustmentRequest.count({ where: { status: 'PENDING' } }) : null,

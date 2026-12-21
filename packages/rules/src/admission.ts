@@ -10,11 +10,14 @@ export interface EligibilityPolicy {
 export const DEFAULT_POLICY: EligibilityPolicy = { minYearsSinceOLevel: 5, minYearsSinceALevel: 1 };
 
 export interface ApplicantFacts {
-  /** Calendar year in which the school year ended, for example 2021 for 2020/2021. */
-  oLevelYear?: number;
-  aLevelYear?: number;
-  /** Calendar year of the national examination being prepared for. */
-  examYear: number;
+  /** Given for private candidates only. Nobody else registers with NESA through LearnHub. */
+  exam?: {
+    /** Calendar year in which the school year ended, for example 2021 for 2020/2021. */
+    oLevelYear?: number;
+    aLevelYear?: number;
+    /** Calendar year of the national examination being prepared for. */
+    examYear: number;
+  };
   combinationOpen: boolean;
   suppliedDocuments: string[];
   requiredDocuments: string[];
@@ -28,13 +31,15 @@ export interface EligibilityResult {
 export function checkEligibility(a: ApplicantFacts, policy = DEFAULT_POLICY): EligibilityResult {
   const problems: string[] = [];
 
-  if (a.aLevelYear !== undefined) {
-    const years = a.examYear - a.aLevelYear;
+  if (!a.exam) {
+    // No national examination, so no waiting period.
+  } else if (a.exam.aLevelYear !== undefined) {
+    const years = a.exam.examYear - a.exam.aLevelYear;
     if (years < policy.minYearsSinceALevel) {
       problems.push(`A-Level was completed ${years} year(s) before the examination; ${policy.minYearsSinceALevel} required`);
     }
-  } else if (a.oLevelYear !== undefined) {
-    const years = a.examYear - a.oLevelYear;
+  } else if (a.exam.oLevelYear !== undefined) {
+    const years = a.exam.examYear - a.exam.oLevelYear;
     if (years < policy.minYearsSinceOLevel) {
       problems.push(`O-Level was completed ${years} year(s) before the examination; ${policy.minYearsSinceOLevel} required`);
     }
@@ -42,7 +47,7 @@ export function checkEligibility(a: ApplicantFacts, policy = DEFAULT_POLICY): El
     problems.push('No O-Level or A-Level completion year was given');
   }
 
-  if (!a.combinationOpen) problems.push('The chosen combination is not open for applications');
+  if (!a.combinationOpen) problems.push('The chosen course is not open for applications');
 
   for (const doc of a.requiredDocuments) {
     if (!a.suppliedDocuments.includes(doc)) problems.push(`Missing document: ${doc}`);

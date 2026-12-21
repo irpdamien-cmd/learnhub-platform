@@ -17,6 +17,15 @@ import { disposition, DOCX, PPTX, Storage } from './storage.js';
 const KINDS = ['VIDEO', 'PRESENTATION', 'NOTES', 'TEXTBOOK', 'EXERCISE', 'REVISION', 'EXAM_PREP', 'OTHER'] as const;
 const LINK_SECONDS = 2 * 3600;
 
+/** The 11 letters that name a YouTube video, from any address YouTube gives for it. */
+export function youtubeId(link: string): string | null {
+  let url: URL;
+  try { url = new URL(link.trim()); } catch { return null; }
+  const host = url.hostname.replace(/^(www|m|music)\./, '');
+  const id = host === 'youtu.be' ? url.pathname.slice(1) : host === 'youtube.com' || host === 'youtube-nocookie.com' ? (url.searchParams.get('v') ?? /^\/(?:embed|shorts|live)\/([^/]+)/.exec(url.pathname)?.[1]) : null;
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+
 /** Which published materials a student may open. Every student route uses this. */
 export async function libraryFilter(db: Tx, studentId: string): Promise<Prisma.MaterialWhereInput> {
   const s = await db.student.findUniqueOrThrow({ where: { id: studentId }, select: { status: true, schoolId: true, combinationId: true } });
@@ -30,7 +39,7 @@ export async function libraryFilter(db: Tx, studentId: string): Promise<Prisma.M
 
 @Injectable()
 export class Media {
-  constructor(private readonly db: Db, private readonly storage: Storage) {}
+  constructor(private readonly db: Db, private readonly storage: Storage, private readonly settings: Settings) {}
 
   private run(args: string[]): Promise<{ code: number | null; log: string }> {
     return new Promise((resolve, reject) => {
@@ -60,9 +69,10 @@ export class Media {
     try {
       const info = await this.probe(job.storageKey);
       if (!info) throw new Error('This file is not a readable video');
+      const best = await this.settings.get('video.max_quality');
       const levels = [
         { height: 240, rate: 250 }, { height: 360, rate: 500 }, { height: 480, rate: 900 }, { height: 720, rate: 1600 },
-      ].filter((l, i) => i === 0 || l.height <= info.height);
+      ].filter((l, i) => i === 0 || (l.height <= info.height && l.height <= best));
       const out = this.storage.path(`hls/${job.id}`);
       await mkdir(out, { recursive: true });
       const args = ['-hide_banner', '-y', '-i', this.storage.path(job.storageKey)];
@@ -82,6 +92,7 @@ export class Media {
       // A picture for the lesson card. A video without one still plays.
       await this.run(['-hide_banner', '-y', '-ss', String(Math.min(info.seconds * 0.1, 20)), '-i', this.storage.path(job.storageKey), '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '5', join(out, 'poster.jpg')]);
       await this.db.materialVersion.update({ where: { id: job.id }, data: { videoState: 'READY', durationSeconds: Math.round(info.seconds), videoError: null } });
+      if (!(await this.settings.get('video.keep_original'))) await this.storage.remove(job.storageKey);
     } catch (error) {
       await this.db.materialVersion.update({ where: { id: job.id }, data: { videoState: 'FAILED', videoError: (error instanceof Error ? error.message : String(error)).slice(0, 500) } });
     }
@@ -96,7 +107,7 @@ export class Media {
 }
 
 const versionView = {
-  id: true, version: true, fileName: true, mime: true, size: true, status: true, videoState: true, videoError: true, durationSeconds: true,
+  id: true, version: true, fileName: true, mime: true, size: true, status: true, youtubeId: true, videoState: true, videoError: true, durationSeconds: true,
   exceptionReason: true, submittedAt: true, reviewedAt: true, rejectionReason: true, createdAt: true,
 } as const;
 const plain = <T extends { size: bigint }>(v: T) => ({ ...v, size: Number(v.size) });
@@ -158,6 +169,34 @@ export class ContentController {
     return this.db.material.create({ data: { ...input, description: input.description ?? null, authorId: me.id, schoolId: school.id, shared: school.kind === 'OWN' } });
   }
 
+  /** Asks YouTube if the video may play inside LearnHub. No answer from YouTube stops nobody: the reviewer watches it as well. */
+  private async playsHere(id: string): Promise<boolean> {
+    try {
+      const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`, { signal: AbortSignal.timeout(6000) });
+      return ![400, 401, 403, 404].includes(r.status);
+    } catch {
+      return true;
+    }
+  }
+
+  /** Adds a video that stays on YouTube. It goes through the same approval as an uploaded file. */
+  @Need('content.create') @Post(':id/youtube')
+  async youtube(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
+    const input = parse(z.object({ link: text(300), minutes: z.number().min(0.1, 'Enter the length of the video').max(600) }), body);
+    const material = await this.mine(me, id);
+    if (material.kind !== 'VIDEO') throw new BadRequestException('Only a video lesson can come from YouTube');
+    if (material.versions.some((v) => v.status === 'SUBMITTED')) throw new ConflictException('A version is waiting for approval. Wait for the decision first.');
+    const video = youtubeId(input.link);
+    const wrong = (message: string) => new BadRequestException({ message, fields: [{ path: 'link', message }] });
+    if (!video) throw wrong('Copy the address of one YouTube video, such as https://youtu.be/...');
+    if (!(await this.playsHere(video))) throw wrong('YouTube does not let this video play here. Set it to Unlisted or Public, and allow embedding.');
+    const version = await this.db.materialVersion.create({
+      data: { materialId: material.id, version: (material.versions[0]?.version ?? 0) + 1, storageKey: null, youtubeId: video, fileName: `youtu.be/${video}`, mime: 'video/youtube', size: 0, durationSeconds: Math.round(input.minutes * 60), videoState: 'READY' },
+      select: versionView,
+    });
+    return plain(version);
+  }
+
   /** Uploads a file as a new version. The published version stays in place until the new one is approved. */
   @Need('content.create') @Post(':id/versions')
   async upload(@Me() me: CurrentUser, @Param('id') id: string, @Req() req: FastifyRequest) {
@@ -214,13 +253,14 @@ export class ContentController {
   async preview(@Me() me: CurrentUser, @Param('id') id: string) {
     const v = await this.version(me, id);
     if (v.material.kind !== 'VIDEO') return { kind: 'FILE', url: `/api/content/versions/${v.id}/file`, mime: v.mime };
+    if (v.youtubeId) return { kind: 'VIDEO', state: 'READY', url: null, youtubeId: v.youtubeId };
     return { kind: 'VIDEO', state: v.videoState, url: v.videoState === 'READY' ? this.media.stream(v.id, me.id) : null };
   }
 
   @Need('content.create', 'content.approve') @Get('versions/:id/file')
   async file(@Me() me: CurrentUser, @Param('id') id: string, @Res({ passthrough: true }) res: FastifyReply) {
     const v = await this.version(me, id);
-    if (v.material.kind === 'VIDEO') throw new ForbiddenException('Videos are for streaming only');
+    if (v.material.kind === 'VIDEO' || !v.storageKey) throw new ForbiddenException('Videos are for streaming only');
     res.header('content-disposition', disposition('inline', v.fileName));
     return new StreamableFile(this.storage.read(v.storageKey), { type: v.mime });
   }
@@ -283,11 +323,11 @@ export class LibraryController {
       where: await libraryFilter(this.db, studentId), orderBy: [{ subject: { name: 'asc' } }, { chapter: { number: 'asc' } }, { createdAt: 'asc' }],
       select: {
         id: true, kind: true, title: true, objective: true, description: true, downloadable: true, subject: { select: { id: true, code: true, name: true } },
-        chapter: { select: { id: true, number: true, title: true } }, published: { select: { id: true, durationSeconds: true, mime: true, reviewedAt: true, videoState: true } },
+        chapter: { select: { id: true, number: true, title: true } }, published: { select: { id: true, durationSeconds: true, mime: true, reviewedAt: true, videoState: true, youtubeId: true } },
         progress: { where: { studentId }, select: { seconds: true, completedAt: true } },
       },
     });
-    return rows.map(({ progress, ...r }) => ({ ...r, poster: r.kind === 'VIDEO' && r.published?.videoState === 'READY' ? this.media.stream(r.published.id, me.id, 'poster.jpg') : null, progress: progress[0] ?? null }));
+    return rows.map(({ progress, ...r }) => ({ ...r, poster: r.published?.youtubeId ? `https://i.ytimg.com/vi/${r.published.youtubeId}/hqdefault.jpg` : r.kind === 'VIDEO' && r.published?.videoState === 'READY' ? this.media.stream(r.published.id, me.id, 'poster.jpg') : null, progress: progress[0] ?? null }));
   }
 
   private async open(me: CurrentUser, id: string) {
@@ -301,14 +341,14 @@ export class LibraryController {
   async link(@Me() me: CurrentUser, @Param('id') id: string) {
     const { material, file } = await this.open(me, id);
     return material.kind === 'VIDEO'
-      ? { kind: 'VIDEO', url: this.media.stream(file.id, me.id), seconds: file.durationSeconds }
+      ? { kind: 'VIDEO', url: file.youtubeId ? null : this.media.stream(file.id, me.id), youtubeId: file.youtubeId, seconds: file.durationSeconds }
       : { kind: 'FILE', url: `/api/library/${material.id}/file`, mime: file.mime, downloadable: material.downloadable };
   }
 
   @Need('learn') @Get(':id/file')
   async file(@Me() me: CurrentUser, @Param('id') id: string, @Query('download') download: string | undefined, @Res({ passthrough: true }) res: FastifyReply) {
     const { material, file } = await this.open(me, id);
-    if (material.kind === 'VIDEO') throw new ForbiddenException('Video lessons are for streaming only');
+    if (material.kind === 'VIDEO' || !file.storageKey) throw new ForbiddenException('Video lessons are for streaming only');
     if (download && !material.downloadable) throw new ForbiddenException('This material can be read online only');
     res.header('content-disposition', disposition(download ? 'attachment' : 'inline', file.fileName));
     return new StreamableFile(this.storage.read(file.storageKey), { type: file.mime });
@@ -320,8 +360,8 @@ export class LibraryController {
     const { studentId, material, file } = await this.open(me, id);
     const old = await this.db.lessonProgress.findUnique({ where: { studentId_materialId: { studentId, materialId: material.id } } });
     const seconds = Math.max(old?.seconds ?? 0, Math.min(input.seconds, file.durationSeconds ?? input.seconds));
-    // A video counts as finished at 90%; a document when the student says so.
-    const done = material.kind === 'VIDEO' ? seconds >= (file.durationSeconds ?? Infinity) * 0.9 : input.done;
+    // A video counts as finished at 90%; a document when the student says so. So does a YouTube video, whose player does not always tell the time.
+    const done = material.kind === 'VIDEO' ? (input.done && file.youtubeId !== null) || seconds >= (file.durationSeconds ?? Infinity) * 0.9 : input.done;
     const completedAt = old?.completedAt ?? (done ? new Date() : null);
     return this.db.lessonProgress.upsert({ where: { studentId_materialId: { studentId, materialId: material.id } }, create: { studentId, materialId: material.id, seconds, completedAt }, update: { seconds, completedAt } });
   }

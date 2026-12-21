@@ -18,10 +18,10 @@ export class PublicController {
   @Public() @Get('site')
   async site() {
     const [settings, combinations, schools, fees] = await Promise.all([
-      this.settings.all(PUBLIC_SETTINGS),
-      this.db.combination.findMany({ where: { open: true }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true, kind: true, months: true, notice: true, subjects: { select: { subject: { select: { name: true } } } } } }),
+      this.settings.all([...PUBLIC_SETTINGS]),
+      this.db.combination.findMany({ where: { open: true }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true, kind: true, months: true, notice: true, subjects: { orderBy: { subject: { code: 'asc' } }, select: { subject: { select: { name: true } } } } } }),
       this.db.school.findMany({ where: { active: true }, orderBy: [{ kind: 'asc' }, { name: 'asc' }], select: { id: true, name: true, kind: true, district: true } }),
-      this.db.feeItem.findMany({ where: { active: true, year: { current: true } }, select: { schoolKind: true, code: true, label: true, amount: true, frequency: true } }),
+      this.db.feeItem.findMany({ where: { active: true, year: { current: true } }, orderBy: { createdAt: 'asc' }, select: { schoolKind: true, learnerType: true, combinationId: true, code: true, label: true, amount: true, frequency: true } }),
     ]);
     return { settings, combinations, schools, fees, demo: config.APP_ENV === 'development' || config.APP_ENV === 'demo' };
   }
@@ -202,7 +202,7 @@ export class CatalogueController {
 
   @Need('catalogue.manage') @Post('combinations')
   addCombination(@Me() me: CurrentUser, @Body() body: unknown) {
-    const { subjectIds, ...data } = parse(z.object({ code: text(20), name: text(150), kind: z.enum(['A_LEVEL', 'TVET', 'O_LEVEL']), months: z.number().int().min(1).max(60), nesaCode: text(10).nullable(), notice: text(500).nullable(), subjectIds: z.array(uuid) }), body);
+    const { subjectIds, ...data } = parse(z.object({ code: text(20), name: text(150), kind: z.enum(['A_LEVEL', 'TVET', 'O_LEVEL', 'PRIMARY', 'PROFESSIONAL']), months: z.number().int().min(1).max(60).nullable(), nesaCode: text(10).nullable(), notice: text(500).nullable(), subjectIds: z.array(uuid) }), body);
     return this.db.$transaction(async (tx) => {
       const combination = await tx.combination.create({ data: { ...data, subjects: { create: subjectIds.map((subjectId) => ({ subjectId })) } } });
       await audit(tx, me, 'combination.created', 'Combination', combination.id, { code: data.code });
@@ -212,7 +212,7 @@ export class CatalogueController {
 
   @Need('catalogue.manage') @Patch('combinations/:id')
   editCombination(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
-    const { subjectIds, ...input } = parse(z.object({ open: z.boolean().optional(), name: text(150).optional(), nesaCode: text(10).nullable().optional(), notice: text(500).nullable().optional(), subjectIds: z.array(uuid).optional() }).strict(), body);
+    const { subjectIds, ...input } = parse(z.object({ open: z.boolean().optional(), name: text(150).optional(), months: z.number().int().min(1).max(60).nullable().optional(), nesaCode: text(10).nullable().optional(), notice: text(500).nullable().optional(), subjectIds: z.array(uuid).optional() }).strict(), body);
     const data = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined));
     return this.db.$transaction(async (tx) => {
       if (subjectIds) await tx.combinationSubject.deleteMany({ where: { combinationId: parse(uuid, id) } });
@@ -236,7 +236,7 @@ export class CatalogueController {
           name: input.name, current: input.current, startsOn: new Date(input.terms[0]!.startsOn), endsOn: new Date(input.terms.at(-1)!.endsOn),
           terms: { create: input.terms.map((t, i) => ({ number: i + 1, startsOn: new Date(t.startsOn), endsOn: new Date(t.endsOn) })) },
           // Prices carry over so that the new year is never without fees.
-          fees: { create: (previous?.fees ?? []).map(({ schoolKind, code, label, amount, frequency }) => ({ schoolKind, code, label, amount, frequency })) },
+          fees: { create: (previous?.fees ?? []).map(({ schoolKind, learnerType, combinationId, code, label, amount, frequency }) => ({ schoolKind, learnerType, combinationId, code, label, amount, frequency })) },
         },
         include: { terms: true },
       });
@@ -326,7 +326,7 @@ export class StudentsController {
       },
       orderBy: { user: { fullName: 'asc' } }, take: 300,
       select: {
-        id: true, registrationNumber: true, status: true, school: { select: { name: true } }, combination: { select: { id: true, code: true } }, class: { select: { id: true, name: true } },
+        id: true, registrationNumber: true, status: true, learnerType: true, school: { select: { name: true } }, combination: { select: { id: true, code: true } }, class: { select: { id: true, name: true } },
         user: { select: { fullName: true, photoKey: true, application: { select: { _count: { select: { documents: { where: { type: 'PASSPORT_PHOTO', status: { not: 'REJECTED' }, mime: { in: ['image/png', 'image/jpeg'] } } } } } } } } },
       },
     });

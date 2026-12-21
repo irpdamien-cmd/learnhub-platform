@@ -7,6 +7,7 @@ import { Finance, francs } from './finance.js';
 import { Notifier } from './notifications.js';
 import { remindOfficeClasses } from './office.js';
 import { Reports } from './reports.js';
+import { PersonalSessions } from './sessions.js';
 import { Settings } from './settings.js';
 import { onShared, share } from './shared.js';
 import { monday } from './weekly.js';
@@ -26,6 +27,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
   constructor(
     private readonly db: Db, private readonly notifier: Notifier, private readonly media: Media,
     private readonly assessments: Assessments, private readonly finance: Finance, private readonly settings: Settings, private readonly reports: Reports,
+    private readonly sessions: PersonalSessions,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -38,6 +40,7 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
     this.every('video', 10, async () => { while (await this.media.transcodeNext()); });
     this.every('expired-attempts', 20, async () => { await this.assessments.closeExpired(); });
     this.every('lesson-reminders', 60, () => this.lessonReminders());
+    this.every('personal-sessions', 60, async () => { await this.sessions.tidy(); await this.sessions.remind(await this.settings.get('reminders.lesson_minutes')); });
     this.every('assessment-reminders', 300, () => this.assessmentReminders());
     this.every('cleaning', 3600, () => this.clean());
     this.every('payment-reminders', 3600, () => this.paymentReminders());

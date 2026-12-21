@@ -22,6 +22,7 @@ import { People, RecordsController } from './records.js';
 import { Notifier } from './notifications.js';
 import { ReportController, Reports } from './reports.js';
 import { ScheduleController } from './schedule.js';
+import { PersonalSessions, PersonalSessionsController } from './sessions.js';
 import { Settings } from './settings.js';
 import { startProcesses } from './shared.js';
 import { Storage } from './storage.js';
@@ -33,6 +34,8 @@ const CONSTRAINTS: [RegExp, string][] = [
   [/teacher_not_double_booked/, 'This teacher already has a lesson at that time'],
   [/class_not_double_booked/, 'This class already has a lesson at that time'],
   [/room_not_double_booked/, 'This room is already in use at that time'],
+  [/session_teacher_not_double_booked/, 'The teacher is already booked at that time'],
+  [/session_student_not_double_booked/, 'You already have a session at that time'],
   [/claim_reference_once/, 'This payment reference was already submitted'],
   [/one_open_attempt/, 'You already have this assessment open'],
   [/certificate_once/, 'This student already has this certificate'],
@@ -78,7 +81,7 @@ function safeJson(value: unknown): string {
   }
 }
 
-const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, People, Reports, Weekly];
+const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, People, Reports, Weekly, PersonalSessions];
 
 @Global()
 @Module({
@@ -87,7 +90,7 @@ const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assess
     MyApplicationController, ApplicationsController, FinanceController, NotificationController,
     ContentController, LibraryController, MediaController, AssessmentController, MyAssessmentController,
     ScheduleController, ReportController, DashboardController, SystemController,
-    RecordsController, DocumentsController, CertificatesController, OfficeClassController, WeeklyController,
+    RecordsController, DocumentsController, CertificatesController, OfficeClassController, WeeklyController, PersonalSessionsController,
   ],
   providers: [...providers, Worker, { provide: APP_GUARD, useClass: AuthGuard }],
 })

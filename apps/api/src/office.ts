@@ -172,7 +172,8 @@ export class CertificatesController {
 
   /** What stands between this student and a certificate. Money is never waived here; the rest can be explained. */
   private async checks(s: Awaited<ReturnType<CertificatesController['student']>>, kind: 'YEAR' | 'COURSE') {
-    const { balance } = await this.finance.summary(this.db, s.id);
+    const account = await this.finance.summary(this.db, s.id);
+    const balance = Math.max(0, account.balance) + account.sessionsDue;
     const agreement = await currentAgreement(this.db, s.user);
     const year = s.class?.year ?? (await this.db.academicYear.findFirst({ where: { current: true } }));
     const last = year ? await this.db.term.findFirst({ where: { yearId: year.id }, orderBy: { number: 'desc' } }) : null;
@@ -222,7 +223,7 @@ export class CertificatesController {
       this.db.user.findMany({ where: { schoolId: s.schoolId, role: 'HEAD_OF_SCHOOL', status: 'ACTIVE' }, select: { fullName: true }, take: 2 }),
     ]);
     const data: CertificateData = {
-      kind: input.kind, student: s.user.fullName, registrationNumber: s.registrationNumber!, school: s.school.name, course: s.combination.name, subjects: s.combination.kind === 'TVET' ? s.combination.subjects.map((x) => x.subject.name) : [],
+      kind: input.kind, student: s.user.fullName, registrationNumber: s.registrationNumber!, school: s.school.name, course: s.combination.name, subjects: s.combination.kind === 'TVET' || s.combination.kind === 'PROFESSIONAL' ? s.combination.subjects.map((x) => x.subject.name) : [],
       period: input.kind === 'YEAR' ? year!.name : s.combination.name, started: s.registeredAt && s.registeredAt < ended ? longDate(s.registeredAt) : null, completed: longDate(ended),
       average: averages.length ? Math.round((averages.reduce((a, b) => a + b, 0) / averages.length) * 10) / 10 : null, lessons, tests: tests.length, headName: heads.length === 1 ? heads[0]!.fullName : null,
     };

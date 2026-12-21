@@ -65,6 +65,7 @@ export class Client {
   post = (path: string, body: unknown = {}) => this.call('POST', path, body);
   put = (path: string, body: unknown = {}) => this.call('PUT', path, body);
   patch = (path: string, body: unknown = {}) => this.call('PATCH', path, body);
+  del = (path: string) => this.call('DELETE', path);
 
   async upload(path: string, file: Buffer, name: string, fields: Record<string, string> = {}): Promise<Reply> {
     const boundary = randomUUID();

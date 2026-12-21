@@ -7,6 +7,7 @@ import { Me, Need } from './auth.js';
 import { audit, type CurrentUser, Db, formatKigali, inSchool, parse, text, uuid } from './common.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { agreementPdf, registrationPdf, type RegistrationForm } from './pdf.js';
+import { LEARNER_NAMES } from './learners.js';
 import { Settings } from './settings.js';
 import { disposition, Storage } from './storage.js';
 
@@ -53,6 +54,7 @@ export class People {
           items: [
             ['Full name', p.fullName ?? app.user.fullName], ['Date of birth', p.birthDate ? longDate(new Date(p.birthDate)) : ''], ['Gender', { FEMALE: 'Female', MALE: 'Male' }[p.gender ?? ''] ?? ''],
             ['Nationality', p.nationality ?? ''], [p.idType === 'PASSPORT' ? 'Passport number' : 'National ID number', p.idNumber ?? ''],
+            ['Registered as', app.learnerType ? LEARNER_NAMES[student?.learnerType ?? app.learnerType] : ''],
           ],
         },
         {
@@ -68,9 +70,11 @@ export class People {
         },
         {
           title: 'School background',
-          items: [
+          items: app.learnerType === 'PRIMARY' ? [['School', String(a.previousSchool ?? '')]]
+            : app.learnerType === 'PROFESSIONAL' ? [['Highest education', String(a.education ?? '')], ['Work', String(a.occupation ?? '')]]
+            : app.learnerType === 'SECONDARY' ? [['School', String(a.previousSchool ?? '')], ['Class at school', String(a.currentClass ?? '')], ['O-Level finished', String(a.oLevelYear ?? '')], ['O-Level index', String(a.oLevelIndex ?? '')], ['National exam year', String(a.examYear ?? '')]] : [
             ['Previous school', String(a.previousSchool ?? '')], ['Highest level', a.highestLevel === 'A_LEVEL' ? 'A-Level' : a.highestLevel ? 'O-Level' : ''], ['O-Level finished', String(a.oLevelYear ?? '')], ['O-Level index', String(a.oLevelIndex ?? '')],
-            ['A-Level finished', String(a.aLevelYear ?? '')], ['A-Level course', String(a.aLevelCombination ?? '')], ['National exam year', String(a.examYear ?? '')], ['Private candidate', a.privateCandidate === undefined ? '' : a.privateCandidate ? 'Yes' : 'No'],
+            ['A-Level finished', String(a.aLevelYear ?? '')], ['A-Level course', String(a.aLevelCombination ?? '')], ['National exam year', String(a.examYear ?? '')],
           ],
         },
         {

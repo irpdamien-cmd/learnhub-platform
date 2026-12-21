@@ -5,6 +5,8 @@ import { config } from './config.js';
 import { onShared, share } from './shared.js';
 
 const percent = z.number().min(0).max(100);
+const documents = z.array(z.enum(['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT', 'A_LEVEL_RESULT']));
+const francs = z.number().int('Use whole francs').min(1).max(10_000_000);
 
 /**
  * Every institutional rule that LearnHub can change. A null default means LearnHub's
@@ -35,13 +37,29 @@ export const SETTINGS = {
   'admission.registration_pattern': z.string().regex(/\{SEQ:\d+\}/).default('LH/{YYYY}/{SEQ:4}'),
   'admission.min_years_o_level': z.number().int().min(0).default(5),
   'admission.min_years_a_level': z.number().int().min(0).default(1),
-  'admission.required_documents': z
-    .array(z.enum(['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT', 'A_LEVEL_RESULT']))
-    .default(['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT']),
+  /** The papers each kind of learner must send. The S6 slip is added for a private candidate who finished A-Level. */
+  'admission.documents': z
+    .object({ PRIMARY: documents, SECONDARY: documents, PRIVATE_CANDIDATE: documents, PROFESSIONAL: documents })
+    .default({ PRIMARY: ['PASSPORT_PHOTO'], SECONDARY: ['PASSPORT_PHOTO'], PRIVATE_CANDIDATE: ['NATIONAL_ID', 'PASSPORT_PHOTO', 'O_LEVEL_RESULT'], PROFESSIONAL: ['PASSPORT_PHOTO'] }),
   'admission.max_file_mb': z.number().min(1).max(25).default(10),
 
   'video.min_minutes': z.number().min(0).default(30),
   'video.max_minutes': z.number().min(1).default(60),
+  /** Which of the two ways the form for a new video offers first. Both always work. */
+  'video.first_choice': z.enum(['YOUTUBE', 'UPLOAD']).default('YOUTUBE'),
+  /** The best picture kept for an uploaded video, in lines. A lower number needs less storage. */
+  'video.max_quality': z.union([z.literal(360), z.literal(480), z.literal(720)]).default(720),
+  /** The file the teacher sent is no longer needed after it is converted. */
+  'video.keep_original': z.boolean().default(true),
+
+  /** The owner's prices of 21 December 2026 for one block of a personal session. */
+  'sessions.prices': z
+    .object({ PRIMARY: francs, SECONDARY: francs, PRIVATE_CANDIDATE: francs, PROFESSIONAL: francs })
+    .default({ PRIMARY: 5_000, SECONDARY: 5_000, PRIVATE_CANDIDATE: 5_000, PROFESSIONAL: 10_000 }),
+  'sessions.block_hours': z.number().int().min(1).max(8).default(2),
+  /** Time the teacher needs to answer, and the accountant to confirm the payment. */
+  'sessions.notice_hours': z.number().int().min(0).max(168).default(24),
+  'sessions.pay_first': z.boolean().default(true),
 
   'assessment.pass_mark': percent.default(50),
   'assessment.extra_attempts': z.number().int().min(0).max(10).default(3),
@@ -72,7 +90,7 @@ export const isSettingKey = (key: string): key is SettingKey => Object.hasOwn(SE
 
 /** Keys anyone may read, used by the public website and student pages. */
 export const PUBLIC_SETTINGS: SettingKey[] = [
-  'institution.name', 'institution.email', 'institution.phones', 'institution.address',
+  'institution.name', 'institution.email', 'institution.phones', 'institution.address', 'sessions.prices', 'sessions.block_hours', 'admission.documents',
 ];
 
 @Injectable()

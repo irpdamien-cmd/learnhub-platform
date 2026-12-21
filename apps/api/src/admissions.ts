@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { Me, Need } from './auth.js';
 import { audit, type CurrentUser, Db, formatKigali, inSchool, kigaliToday, nextNumber, parse, text, type Tx, uuid } from './common.js';
 import { Finance, francs } from './finance.js';
+import type { LearnerType } from './generated/prisma/enums.js';
+import { COURSE_KINDS, learnerType } from './learners.js';
 import { Notifier } from './notifications.js';
 import { imageToPdf } from './pdf.js';
 import { Settings } from './settings.js';
@@ -16,23 +18,30 @@ const phone = z.string().trim().regex(/^\+?[0-9 ]{9,16}$/, 'Enter a valid phone 
 const optional = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === '' || v === null ? undefined : v), schema.optional());
 const year = z.coerce.number().int().min(1970).max(2100);
 
-const personal = z.object({
+// Only private candidates must give their papers. Everyone else may add them now or never.
+const personalFor = (type: LearnerType) => z.object({
   fullName: text(120),
   birthDate: z.iso.date('Enter your date of birth').refine((d) => d < kigaliToday(), 'This date is not valid'),
   gender: z.enum(['FEMALE', 'MALE']),
   nationality: text(60),
-  idType: z.enum(['NATIONAL_ID', 'PASSPORT']),
-  idNumber: text(30),
+  idType: optional(z.enum(['NATIONAL_ID', 'PASSPORT'])),
+  idNumber: optional(text(30)),
   phone,
   otherPhone: optional(phone),
   province: text(60), district: text(60), sector: text(60), cell: text(60), village: optional(text(60)),
 }).superRefine((p, ctx) => {
-  if (p.idType === 'NATIONAL_ID' && !/^\d{16}$/.test(p.idNumber.replace(/\s/g, ''))) {
+  const needed = type === 'PRIVATE_CANDIDATE';
+  if (!p.idType && (needed || p.idNumber)) ctx.addIssue({ code: 'custom', path: ['idType'], message: needed ? 'Required' : 'Choose which document has this number' });
+  if (!p.idNumber && (needed || p.idType)) ctx.addIssue({ code: 'custom', path: ['idNumber'], message: 'Required' });
+  if (p.idType === 'NATIONAL_ID' && p.idNumber && !/^\d{16}$/.test(p.idNumber.replace(/\s/g, ''))) {
     ctx.addIssue({ code: 'custom', path: ['idNumber'], message: 'A Rwandan national ID has 16 digits' });
   }
 });
-const guardian = z.object({ fullName: text(120), relationship: text(40), phone, otherPhone: optional(phone), email: optional(z.email()), address: text(200) });
-const academic = z.object({
+const fullGuardian = z.object({ fullName: text(120), relationship: text(40), phone, otherPhone: optional(phone), email: optional(z.email()), address: text(200) });
+const guardianFor = (type: LearnerType) => type === 'PROFESSIONAL'
+  ? z.object({ fullName: optional(text(120)), relationship: optional(text(40)), phone: optional(phone), otherPhone: optional(phone), email: optional(z.email()), address: optional(text(200)) })
+  : fullGuardian;
+const candidateAcademic = z.object({
   previousSchool: text(120),
   highestLevel: z.enum(['O_LEVEL', 'A_LEVEL']),
   oLevelYear: year,
@@ -41,12 +50,25 @@ const academic = z.object({
   aLevelCombination: optional(text(40)),
   aLevelIndex: optional(text(40)),
   examYear: year,
-  privateCandidate: z.coerce.boolean(),
 }).superRefine((a, ctx) => {
   if (a.highestLevel === 'A_LEVEL' && !a.aLevelYear) ctx.addIssue({ code: 'custom', path: ['aLevelYear'], message: 'Enter the year you finished A-Level' });
 });
+const academicFor = (type: LearnerType) => ({
+  PRIMARY: z.object({ previousSchool: text(120) }),
+  SECONDARY: z.object({ previousSchool: text(120), currentClass: optional(z.enum(['S1', 'S2', 'S3', 'S4', 'S5', 'S6'])), oLevelYear: optional(year), oLevelIndex: optional(text(40)), examYear: optional(year) }),
+  PRIVATE_CANDIDATE: candidateAcademic,
+  PROFESSIONAL: z.object({ education: optional(text(120)), occupation: optional(text(120)) }),
+})[type];
+
+/** The papers this learner must send. A finished A-Level needs its slip as well. */
+async function neededDocuments(settings: Settings, type: LearnerType, academic: unknown): Promise<string[]> {
+  const list: string[] = [...(await settings.get('admission.documents'))[type]];
+  if (type === 'PRIVATE_CANDIDATE' && (academic as { highestLevel?: string }).highestLevel === 'A_LEVEL' && !list.includes('A_LEVEL_RESULT')) list.push('A_LEVEL_RESULT');
+  return list;
+}
 
 const draft = z.object({
+  learnerType: learnerType.optional(),
   schoolId: uuid.optional(), combinationId: uuid.optional(),
   programme: z.enum(['DAY', 'ONLINE', 'WEEKEND', 'EVENING', 'HOME_OUTREACH']).optional(),
   noticeAccepted: z.boolean().optional(),
@@ -81,7 +103,7 @@ export class MyApplicationController {
   @Need('learn') @Get()
   async get(@Me() me: CurrentUser) {
     const app = await this.own(me);
-    return { ...app, requiredDocuments: await this.settings.get('admission.required_documents') };
+    return { ...app, requiredDocuments: app.learnerType ? await neededDocuments(this.settings, app.learnerType, app.academic) : [] };
   }
 
   @Need('learn') @Patch()
@@ -89,17 +111,24 @@ export class MyApplicationController {
     const input = parse(draft, body);
     const app = await this.own(me);
     if (app.status !== 'DRAFT') throw new ConflictException('Your application was already submitted. Contact the school to change it.');
+    const type = input.learnerType ?? app.learnerType;
+    const { personal: p, guardian: g, academic: a, ...rest } = input;
+    const change: Omit<typeof rest, 'combinationId'> & { combinationId?: string | null | undefined } = rest;
     if (input.combinationId) {
       const combination = await this.db.combination.findFirst({ where: { id: input.combinationId, open: true } });
       if (!combination) throw new BadRequestException('This course is not open for applications');
+      if (type && !COURSE_KINDS[type].includes(combination.kind)) throw new BadRequestException('This course is for another kind of student. Check your answer to "Who is joining?"');
       // The notice must be read again if the course changes.
-      if (input.combinationId !== app.combinationId && input.noticeAccepted === undefined) input.noticeAccepted = false;
+      if (input.combinationId !== app.combinationId && input.noticeAccepted === undefined) change.noticeAccepted = false;
+    } else if (type && app.combination && !COURSE_KINDS[type].includes(app.combination.kind)) {
+      // A new answer to "who is joining" takes away a course that does not fit it.
+      change.combinationId = null;
+      change.noticeAccepted = false;
     }
     if (input.schoolId && !(await this.db.school.findFirst({ where: { id: input.schoolId, active: true } }))) throw new BadRequestException('Choose a school from the list');
-    const { personal: p, guardian: g, academic: a, ...rest } = input;
     await this.db.application.update({
       where: { id: app.id },
-      data: { ...rest, ...(p ? { personal: p as object } : {}), ...(g ? { guardian: g as object } : {}), ...(a ? { academic: a as object } : {}) },
+      data: { ...change, ...(p ? { personal: p as object } : {}), ...(g ? { guardian: g as object } : {}), ...(a ? { academic: a as object } : {}) },
     });
     return this.get(me);
   }
@@ -141,16 +170,18 @@ export class MyApplicationController {
   async submit(@Me() me: CurrentUser) {
     const app = await this.own(me);
     if (!EDITABLE.includes(app.status as (typeof EDITABLE)[number])) throw new ConflictException('Your application was already submitted');
+    const type = app.learnerType;
+    if (!type) throw new BadRequestException({ message: 'Please check the highlighted fields', fields: [{ path: 'learnerType', message: 'Tell us who is joining first' }] });
     const data = parse(z.object({
       schoolId: z.string({ error: 'Choose a school' }), combinationId: z.string({ error: 'Choose a course' }), programme: z.string({ error: 'Choose how you want to study' }),
-      personal, guardian, academic,
+      personal: personalFor(type), guardian: guardianFor(type), academic: academicFor(type),
     }), { ...app, schoolId: app.schoolId ?? undefined, combinationId: app.combinationId ?? undefined, programme: app.programme ?? undefined });
     if (app.combination?.notice && !app.noticeAccepted) throw new BadRequestException('Please read and accept the notice about this course');
-    const needed = new Set<string>(await this.settings.get('admission.required_documents'));
-    if (data.academic.highestLevel === 'A_LEVEL') needed.add('A_LEVEL_RESULT');
+    if (!app.combination || !COURSE_KINDS[type].includes(app.combination.kind)) throw new BadRequestException('Choose a course for this kind of student');
+    const needed = await neededDocuments(this.settings, type, data.academic);
     const have = new Set<string>(app.documents.filter((d) => d.status !== 'REJECTED').map((d) => d.type));
     if (have.has('PASSPORT')) have.add('NATIONAL_ID');
-    const missing = [...needed].filter((d) => !have.has(d));
+    const missing = needed.filter((d) => !have.has(d));
     if (missing.length) throw new BadRequestException({ message: 'Some documents are missing', missing });
 
     return this.db.$transaction(async (tx) => {
@@ -194,18 +225,21 @@ export class ApplicationsController {
   }
 
   private async eligibility(app: Awaited<ReturnType<ApplicationsController['find']>>) {
-    const a = academic.parse(app.academic);
-    const required = [...(await this.settings.get('admission.required_documents')), ...(a.highestLevel === 'A_LEVEL' ? ['A_LEVEL_RESULT'] : [])];
+    const type = app.learnerType ?? 'PRIVATE_CANDIDATE';
+    const required = await neededDocuments(this.settings, type, app.academic);
     const supplied = app.documents.filter((d) => d.status !== 'REJECTED').map((d) => d.type as string);
     if (supplied.includes('PASSPORT')) supplied.push('NATIONAL_ID');
+    // The years between two national exams matter to private candidates only.
+    const a = type === 'PRIVATE_CANDIDATE' ? candidateAcademic.parse(app.academic) : null;
     const result = checkEligibility({
-      examYear: a.examYear, oLevelYear: a.oLevelYear, ...(a.aLevelYear ? { aLevelYear: a.aLevelYear } : {}),
+      ...(a ? { exam: { examYear: a.examYear, oLevelYear: a.oLevelYear, ...(a.aLevelYear ? { aLevelYear: a.aLevelYear } : {}) } } : {}),
       combinationOpen: app.combination?.open ?? false, requiredDocuments: required, suppliedDocuments: supplied,
     }, { minYearsSinceOLevel: await this.settings.get('admission.min_years_o_level'), minYearsSinceALevel: await this.settings.get('admission.min_years_a_level') });
-    // Two people cannot hold the same identity number, so this catches repeat applications.
-    const idNumber = personal.parse(app.personal).idNumber;
-    const twin = await this.db.application.findFirst({ where: { id: { not: app.id }, status: { in: ['SUBMITTED', 'APPROVED', 'DOCUMENTS_REQUESTED'] }, personal: { path: ['idNumber'], equals: idNumber } }, select: { reference: true } });
-    if (twin) result.problems.push(`The same ID number is on application ${twin.reference}`);
+    // Two people cannot hold the same identity number, so this catches repeat applications. Without one, the name and birth date are compared.
+    const p = app.personal as { idNumber?: string; fullName?: string; birthDate?: string };
+    const same = p.idNumber ? [{ personal: { path: ['idNumber'], equals: p.idNumber } }] : [{ personal: { path: ['fullName'], equals: p.fullName ?? '' } }, { personal: { path: ['birthDate'], equals: p.birthDate ?? '' } }];
+    const twin = await this.db.application.findFirst({ where: { id: { not: app.id }, status: { in: ['SUBMITTED', 'APPROVED', 'DOCUMENTS_REQUESTED'] }, AND: same }, select: { reference: true } });
+    if (twin) result.problems.push(`The same ${p.idNumber ? 'ID number is' : 'name and birth date are'} on application ${twin.reference}`);
     if (app.combination?.notice) result.problems.push(app.combination.notice);
     return { eligible: result.problems.length === 0, problems: result.problems };
   }
@@ -216,7 +250,7 @@ export class ApplicationsController {
     return this.db.application.findMany({
       where: { status: wanted ?? { not: 'DRAFT' }, ...inSchool(me) }, orderBy: { submittedAt: 'asc' }, take: 200,
       select: {
-        id: true, reference: true, status: true, submittedAt: true, programme: true, user: { select: { fullName: true, email: true } },
+        id: true, reference: true, status: true, submittedAt: true, programme: true, learnerType: true, user: { select: { fullName: true, email: true } },
         school: { select: { name: true } }, combination: { select: { code: true, name: true } }, _count: { select: { documents: true } },
       },
     });
@@ -279,7 +313,7 @@ export class ApplicationsController {
     if (!check.eligible && !input.overrideReason) throw new BadRequestException({ message: 'Some checks did not pass. Give a reason to approve anyway.', problems: check.problems });
     return this.db.$transaction(async (tx) => {
       await this.move(tx, me, app.id, 'APPROVED', input.overrideReason ?? null);
-      const student = await tx.student.create({ data: { userId: app.user.id, schoolId: app.schoolId!, combinationId: app.combinationId! } });
+      const student = await tx.student.create({ data: { userId: app.user.id, learnerType: app.learnerType ?? 'PRIVATE_CANDIDATE', schoolId: app.schoolId!, combinationId: app.combinationId! } });
       const term = await this.finance.currentTerm(tx);
       await this.finance.billTerm(tx, student.id, term.id, me.id);
       const initial = await this.finance.initialPayment(tx, student.id);

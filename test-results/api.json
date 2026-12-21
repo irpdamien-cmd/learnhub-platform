@@ -1,8 +1,8 @@
 {
  "area": "Backend workflows and permissions",
- "ranAt": "2026-12-19T19:16:20.644Z",
- "passed": 43,
- "failed": 0,
+ "ranAt": "2026-12-21T15:57:34.058Z",
+ "passed": 34,
+ "failed": 17,
  "cases": [
   {
    "name": "every route refuses visitors unless it is public",
@@ -77,12 +77,28 @@
    "ok": true
   },
   {
+   "name": "primary and secondary students need no ID or result slip, and pay their own price",
+   "ok": true
+  },
+  {
+   "name": "a private candidate cannot send the application without an ID and the S3 slip",
+   "ok": true
+  },
+  {
+   "name": "a course must fit the kind of student, and changing the answer takes the course away",
+   "ok": true
+  },
+  {
+   "name": "a professional course opens once the Main Administrator has set its price",
+   "ok": true
+  },
+  {
    "name": "files are checked by content, not by name",
    "ok": true
   },
   {
    "name": "a student cannot open another student's receipt or documents",
-   "ok": true
+   "ok": false
   },
   {
    "name": "finance totals match the ledger, and the export blocks formulas",
@@ -90,51 +106,67 @@
   },
   {
    "name": "material is invisible until approved, and the old version stays until a new one is approved",
-   "ok": true
+   "ok": false
   },
   {
    "name": "the Main Administrator adds a chapter and a lesson, and somebody else approves it",
-   "ok": true
+   "ok": false
   },
   {
    "name": "a student of another combination does not see the material",
-   "ok": true
+   "ok": false
   },
   {
    "name": "exam: answers stay hidden, marking is exact, three more attempts, then remedial",
-   "ok": true
+   "ok": false
   },
   {
    "name": "the time limit is kept by the server",
-   "ok": true
+   "ok": false
   },
   {
    "name": "camera signals alone never change a mark",
-   "ok": true
+   "ok": false
   },
   {
    "name": "timetable refuses clashes, and the database does too",
-   "ok": true
+   "ok": false
   },
   {
    "name": "a lesson reminder goes out once, and again only if the lesson moves",
-   "ok": true
+   "ok": false
   },
   {
    "name": "attendance, reports and the head teacher signature",
-   "ok": true
+   "ok": false
   },
   {
    "name": "online class: the teacher opens it, only the class may join",
-   "ok": true
+   "ok": false
   },
   {
    "name": "a video is converted, streamed through a signed link, and cannot be downloaded",
-   "ok": true
+   "ok": false
+  },
+  {
+   "name": "a video from YouTube goes through approval and opens in the library",
+   "ok": false
+  },
+  {
+   "name": "personal session: booked, admitted by the teacher, paid apart from the fees, and opened",
+   "ok": false
+  },
+  {
+   "name": "a cancelled session takes its charge back, and the money paid counts for the usual fees",
+   "ok": false
+  },
+  {
+   "name": "a request nobody answers is closed once its time has come",
+   "ok": false
   },
   {
    "name": "a suspended student loses access at once",
-   "ok": true
+   "ok": false
   },
   {
    "name": "students pay into the account in the settings, with their student ID as reference",

@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Header, HttpCode, Injectable,
+  BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable,
   NotFoundException, Param, Post, Put, Query, Req, Res, StreamableFile,
 } from '@nestjs/common';
 import { mayIssueRegistrationNumber, formatRegistrationNumber } from '@learnhub/rules/admission';
@@ -8,6 +8,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { Me, Need } from './auth.js';
 import { addDays, audit, type CurrentUser, day, Db, formatKigali, inSchool, kigaliToday, nextNumber, parse, text, type Tx, uuid } from './common.js';
+import type { LearnerType, SchoolKind } from './generated/prisma/enums.js';
+import { learnerType } from './learners.js';
 import { Notifier } from './notifications.js';
 import { receiptPdf } from './pdf.js';
 import { Settings } from './settings.js';
@@ -37,12 +39,23 @@ export class Finance {
     return term;
   }
 
+  /** What a learner pays. A price of the course is used in place of the same item for the kind of learner. */
+  async prices(tx: Tx, yearId: string, who: { schoolKind: SchoolKind; learnerType: LearnerType; combinationId: string }) {
+    const items = await tx.feeItem.findMany({ where: { yearId, schoolKind: who.schoolKind, active: true, OR: [
+      { learnerType: null, combinationId: null }, { learnerType: who.learnerType, combinationId: null }, { combinationId: who.combinationId },
+    ] } });
+    const ofCourse = items.filter((i) => i.combinationId);
+    // A professional course has no usual price, because each one needs other materials, exams and certificates.
+    const complete = who.schoolKind === 'PARTNER' || who.learnerType !== 'PROFESSIONAL' ? items.some((i) => i.frequency === 'PER_TERM') : ofCourse.length > 0;
+    return complete ? [...ofCourse, ...items.filter((i) => !i.combinationId && !ofCourse.some((c) => c.code === i.code))] : [];
+  }
+
   /** Charges one term to a student. Charging the same term twice changes nothing. */
   async billTerm(tx: Tx, studentId: string, termId: string, actorId: string | null): Promise<boolean> {
-    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId }, include: { school: true } });
+    const student = await tx.student.findUniqueOrThrow({ where: { id: studentId }, include: { school: true, combination: true } });
     const term = await tx.term.findUniqueOrThrow({ where: { id: termId } });
-    const items = await tx.feeItem.findMany({ where: { yearId: term.yearId, schoolKind: student.school.kind, active: true } });
-    if (!items.some((i) => i.frequency === 'PER_TERM')) throw new ConflictException('No term fee is set for this kind of school');
+    const items = await this.prices(tx, term.yearId, { schoolKind: student.school.kind, learnerType: student.learnerType, combinationId: student.combinationId });
+    if (!items.length) throw new ConflictException(`The price of ${student.combination.name} is not set yet. The Main Administrator sets it under Prices.`);
     const alreadyCharged = new Set((await tx.ledgerEntry.findMany({
       where: { studentId, kind: 'CHARGE', reversedBy: null }, select: { reference: true },
     })).map((e) => e.reference));
@@ -59,11 +72,12 @@ export class Finance {
       return { label: step.label, cumulativePercent: step.cumulativePercent, dueOn: earliest };
     });
 
+    const charges = items.map((item) => ({ item, reference: item.frequency === 'ONCE' ? `FEE:${item.code}` : `FEE:${item.code}:${termId}` })).filter((c) => !alreadyCharged.has(c.reference));
+    // A course paid once has nothing to pay in its later terms.
+    if (!charges.length) return false;
     const created = await tx.termBilling.createManyAndReturn({ data: [{ studentId, termId, plan: plan as object[] }], skipDuplicates: true });
     if (!created[0]) return false;
-    for (const item of items) {
-      const reference = item.frequency === 'ONCE' ? `FEE:${item.code}` : `FEE:${item.code}:${termId}`;
-      if (alreadyCharged.has(reference)) continue;
+    for (const { item, reference } of charges) {
       await tx.ledgerEntry.create({
         data: { studentId, billingId: created[0].id, kind: 'CHARGE', amount: item.amount, reference, createdById: actorId,
           description: item.frequency === 'ONCE' ? item.label : `${item.label}, term ${term.number}` },
@@ -74,13 +88,16 @@ export class Finance {
 
   /**
    * Payments settle the oldest term first. Each term's instalments apply to its own fees,
-   * on top of everything owed for earlier terms.
+   * on top of everything owed for earlier terms. Personal sessions have their own account.
+   * Money paid for a cancelled session counts towards the usual fees, so it is never lost.
    */
   async summary(tx: Tx, studentId: string) {
-    const [entries, billings] = await Promise.all([
-      tx.ledgerEntry.findMany({ where: { studentId }, orderBy: { number: 'asc' } }),
+    const [all, billings] = await Promise.all([
+      tx.ledgerEntry.findMany({ where: { studentId }, orderBy: { number: 'asc' }, include: { session: { select: { status: true } } } }),
       tx.termBilling.findMany({ where: { studentId }, include: { term: { include: { year: true } } }, orderBy: { term: { startsOn: 'asc' } } }),
     ]);
+    const entries = all.filter((e) => !e.session || e.session.status === 'CANCELLED');
+    const sessions = totals(all.filter((e) => !entries.includes(e)).map(toRule));
     const { totalFees, paid } = totals(entries.map(toRule));
     const today = kigaliToday();
     const schedule: { term: string; label: string; dueOn: string; cumulative: number; status: 'PAID' | 'DUE' | 'OVERDUE' }[] = [];
@@ -103,7 +120,14 @@ export class Finance {
       totalFees, paid, balance: totalFees - paid, cleared: totalFees > 0 && paid >= totalFees, schedule,
       next: unpaid[0] ? { label: unpaid[0].label, dueOn: unpaid[0].dueOn, amount: unpaid[0].cumulative - paid } : null,
       overdueAmount: overdue ? overdue.cumulative - paid : 0,
+      sessionsDue: Math.max(0, sessions.totalFees - sessions.paid),
     };
+  }
+
+  /** What is still to be paid for one personal session. */
+  async sessionDue(tx: Tx, sessionId: string): Promise<number> {
+    const { totalFees, paid } = totals((await tx.ledgerEntry.findMany({ where: { sessionId } })).map(toRule));
+    return Math.max(0, totalFees - paid);
   }
 
   /** What must be verified before a registration number is issued: the registration fee, or the first instalment if higher. */
@@ -164,7 +188,7 @@ export class FinanceController {
     const [summary, entries, claims, initial] = await Promise.all([
       this.finance.summary(this.db, studentId),
       this.db.ledgerEntry.findMany({ where: { studentId }, orderBy: { number: 'desc' }, include: { receipt: { select: { id: true, number: true } }, reversedBy: { select: { id: true } } } }),
-      this.db.paymentClaim.findMany({ where: { studentId }, orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, channel: true, reference: true, paidAt: true, status: true, reviewNote: true, createdAt: true } }),
+      this.db.paymentClaim.findMany({ where: { studentId }, orderBy: { createdAt: 'desc' }, select: { id: true, amount: true, channel: true, reference: true, paidAt: true, status: true, reviewNote: true, createdAt: true, session: { select: { startsAt: true, subject: { select: { name: true } } } } } }),
       this.finance.initialPayment(this.db, studentId),
     ]);
     return { summary, initial, claims, entries: entries.map(({ createdById: _, ...e }) => ({ ...e, reversed: e.reversedBy !== null })) };
@@ -196,7 +220,15 @@ export class FinanceController {
         evidence = { key: saved.key, mime: saved.mime };
       } else fields[part.fieldname] = part.value;
     }
-    const input = parse(paymentInput.extend({ amount: z.coerce.number().pipe(amount) }), fields);
+    const input = parse(paymentInput.extend({ amount: z.coerce.number().pipe(amount), sessionId: uuid.optional() }), fields);
+    if (input.sessionId) {
+      const session = await this.db.personalSession.findFirst({ where: { id: input.sessionId, studentId: me.studentId, status: { in: ['ADMITTED', 'HELD'] } } });
+      if (!session) throw new NotFoundException('This session is not waiting for a payment');
+      const due = await this.finance.sessionDue(this.db, session.id);
+      if (!due) throw new ConflictException('This session is already paid');
+      if (input.amount !== due) throw new BadRequestException({ message: 'Please check the highlighted fields', fields: [{ path: 'amount', message: `This session costs ${francs(due)} RWF. Send this amount apart from your fees.` }] });
+      if (await this.db.paymentClaim.findFirst({ where: { sessionId: session.id, status: 'PENDING' } })) throw new ConflictException('A payment for this session is already waiting to be confirmed');
+    }
     const claim = await this.db.paymentClaim.create({
       data: { ...input, paidAt: new Date(input.paidAt), studentId: me.studentId, submittedById: me.id, evidenceKey: evidence?.key ?? null, evidenceMime: evidence?.mime ?? null },
     });
@@ -210,7 +242,7 @@ export class FinanceController {
     return this.db.paymentClaim.findMany({
       where: { status: parse(z.enum(['PENDING', 'VERIFIED', 'REJECTED']).default('PENDING'), status ?? undefined), student: inSchool(me) },
       orderBy: { createdAt: 'asc' }, take: 200,
-      include: { student: { select: { id: true, registrationNumber: true, user: { select: { fullName: true } }, school: { select: { name: true } } } } },
+      include: { session: { select: { startsAt: true, subject: { select: { name: true } } } }, student: { select: { id: true, registrationNumber: true, user: { select: { fullName: true } }, school: { select: { name: true } } } } },
     });
   }
 
@@ -237,19 +269,22 @@ export class FinanceController {
   @Need('finance.verify') @Post('claims/:id/verify') @HttpCode(200)
   async verify(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
     const input = parse(z.object({ checkedAgainstRecords: z.literal(true, 'Confirm that you found this payment in the official records'), rraNumber: text(60).optional() }), body);
-    const claim = await this.db.paymentClaim.findFirst({ where: { id: parse(uuid, id), student: inSchool(me) }, include: { student: true } });
+    const claim = await this.db.paymentClaim.findFirst({ where: { id: parse(uuid, id), student: inSchool(me) }, include: { student: { include: { user: { select: { fullName: true } } } }, session: { include: { subject: true } } } });
     if (!claim) throw new NotFoundException('Payment not found');
     if (claim.submittedById === me.id) throw new ForbiddenException('You recorded this payment, so another person must verify it');
     return this.db.$transaction(async (tx) => {
       const { count } = await tx.paymentClaim.updateMany({ where: { id: claim.id, status: 'PENDING' }, data: { status: 'VERIFIED', reviewedById: me.id, reviewedAt: new Date() } });
       if (count === 0) throw new ConflictException('This payment was already reviewed');
       const entry = await tx.ledgerEntry.create({
-        data: { studentId: claim.studentId, kind: 'PAYMENT', amount: claim.amount, channel: claim.channel, reference: claim.reference, claimId: claim.id, createdById: me.id, description: `Payment by ${CHANNEL_NAMES[claim.channel] ?? claim.channel}` },
+        data: { studentId: claim.studentId, kind: 'PAYMENT', amount: claim.amount, channel: claim.channel, reference: claim.reference, claimId: claim.id, sessionId: claim.sessionId, createdById: me.id, description: `Payment by ${CHANNEL_NAMES[claim.channel] ?? claim.channel}${claim.session ? `, personal session of ${claim.session.subject.name}` : ''}` },
       });
       const year = kigaliToday().slice(0, 4);
       const receipt = await tx.receipt.create({ data: { entryId: entry.id, rraNumber: input.rraNumber ?? null, number: `RCT-${year}-${String(await nextNumber(tx, `receipt:${year}`)).padStart(5, '0')}` } });
       await audit(tx, me, 'payment.verified', 'PaymentClaim', claim.id, { amount: claim.amount, reference: claim.reference, receipt: receipt.number });
       const { balance } = await this.finance.summary(tx, claim.studentId);
+      if (claim.session?.status === 'ADMITTED' && !(await this.finance.sessionDue(tx, claim.session.id))) {
+        await this.notifier.send(tx, claim.session.teacherId, 'session.paid', { student: claim.student.user.fullName, subject: claim.session.subject.name, when: formatKigali(claim.session.startsAt, { dateStyle: 'full', timeStyle: 'short' }) }, `session-paid:${claim.id}`);
+      }
       await this.notifier.send(tx, claim.student.userId, 'payment.verified', { amount: francs(claim.amount), receipt: receipt.number, balance: francs(balance) }, `payment:${claim.id}`);
       const registrationNumber = await this.finance.registerIfReady(tx, claim.studentId, me);
       return { receipt: receipt.number, balance, registrationNumber };
@@ -314,11 +349,11 @@ export class FinanceController {
   async overview(@Me() me: CurrentUser) {
     const school = me.schoolId;
     // A reversed entry and its reversal cancel out. Reversals are dated by the original entry.
-    const live = await this.db.$queryRaw<{ studentId: string; code: string; term: string | null; kind: string; amount: number; date: string }[]>`
-      SELECT e."studentId", c.code, e.kind::text, e.amount, to_char(e."createdAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS date,
+    const live = await this.db.$queryRaw<{ studentId: string; personal: boolean; code: string; term: string | null; kind: string; amount: number; date: string }[]>`
+      SELECT e."studentId", p.id IS NOT NULL AND p.status <> 'CANCELLED' AS personal, c.code, e.kind::text, e.amount, to_char(e."createdAt" AT TIME ZONE 'Africa/Kigali', 'YYYY-MM-DD') AS date,
              CASE WHEN t.id IS NULL THEN NULL ELSE y.name || ' term ' || t.number END AS term
       FROM "LedgerEntry" e JOIN "Student" s ON s.id = e."studentId" JOIN "Combination" c ON c.id = s."combinationId"
-      LEFT JOIN "TermBilling" b ON b.id = e."billingId" LEFT JOIN "Term" t ON t.id = b."termId" LEFT JOIN "AcademicYear" y ON y.id = t."yearId"
+      LEFT JOIN "PersonalSession" p ON p.id = e."sessionId" LEFT JOIN "TermBilling" b ON b.id = e."billingId" LEFT JOIN "Term" t ON t.id = b."termId" LEFT JOIN "AcademicYear" y ON y.id = t."yearId"
       WHERE e.kind <> 'REVERSAL' AND NOT EXISTS (SELECT 1 FROM "LedgerEntry" r WHERE r."reversesId" = e.id)
         AND (${school}::uuid IS NULL OR s."schoolId" = ${school}::uuid)`;
     const sign = { CHARGE: [1, 0], DISCOUNT: [-1, 0], PAYMENT: [0, 1], REFUND: [0, -1] } as Record<string, [number, number]>;
@@ -329,8 +364,14 @@ export class FinanceController {
     const expectedByTerm: Record<string, number> = {};
     let expected = 0;
     let collected = 0;
+    const sessions = { charged: 0, paid: 0 };
     for (const e of live) {
       const [fee, pay] = sign[e.kind]!;
+      if (e.personal) {
+        sessions.charged += fee * e.amount;
+        sessions.paid += pay * e.amount;
+        continue;
+      }
       const s = students.get(e.studentId) ?? { fees: 0, paid: 0 };
       s.fees += fee * e.amount;
       s.paid += pay * e.amount;
@@ -352,7 +393,7 @@ export class FinanceController {
       fullyPaid: list.filter((s) => s.fees > 0 && s.paid >= s.fees).length, partlyPaid: list.filter((s) => s.paid > 0 && s.paid < s.fees).length,
       unpaid: list.filter((s) => s.paid <= 0 && s.fees > 0).length, overdue,
       pendingClaims: await this.db.paymentClaim.count({ where: { status: 'PENDING', student: inSchool(me) } }),
-      byCombination, byMonth, expectedByTerm,
+      sessions, byCombination, byMonth, expectedByTerm,
       byDay: Object.fromEntries(Array.from({ length: 30 }, (_, i) => addDays(kigaliToday(), i - 29)).map((d) => [d, byDay[d] ?? 0])),
     };
   }
@@ -417,7 +458,9 @@ export class FinanceController {
         if (request.kind === 'REFUND' && request.amount > paid) throw new BadRequestException('The refund is more than the student has paid');
         if (request.kind === 'DISCOUNT' && request.amount > balance) throw new BadRequestException('The discount is more than the student owes');
         const billing = request.kind === 'DISCOUNT' ? await tx.termBilling.findFirst({ where: { studentId: request.studentId }, orderBy: { createdAt: 'desc' } }) : null;
-        await tx.ledgerEntry.create({ data: { studentId: request.studentId, billingId: billing?.id ?? null, kind: request.kind, amount: request.amount, reversesId: request.targetEntryId, description: `${request.kind === 'REVERSAL' ? 'Reversal' : request.kind === 'REFUND' ? 'Refund' : 'Discount'}: ${request.reason}`, createdById: me.id } });
+        // A correction stays in the account of the entry it corrects.
+        const target = request.targetEntryId ? await tx.ledgerEntry.findUnique({ where: { id: request.targetEntryId } }) : null;
+        await tx.ledgerEntry.create({ data: { studentId: request.studentId, billingId: billing?.id ?? null, kind: request.kind, amount: request.amount, reversesId: request.targetEntryId, sessionId: target?.sessionId ?? null, description: `${request.kind === 'REVERSAL' ? 'Reversal' : request.kind === 'REFUND' ? 'Refund' : 'Discount'}: ${request.reason}`, createdById: me.id } });
       }
       await audit(tx, me, approve ? 'adjustment.approved' : 'adjustment.rejected', 'AdjustmentRequest', request.id, { kind: request.kind, amount: request.amount });
       return { status: approve ? 'APPROVED' : 'REJECTED' };
@@ -428,19 +471,30 @@ export class FinanceController {
 
   @Need('finance.view', 'fees.manage') @Get('fees')
   fees() {
-    return this.db.feeItem.findMany({ where: { active: true, year: { current: true } }, orderBy: [{ schoolKind: 'asc' }, { frequency: 'asc' }] });
+    return this.db.feeItem.findMany({ where: { active: true, year: { current: true } }, orderBy: [{ schoolKind: 'asc' }, { learnerType: 'asc' }, { frequency: 'asc' }, { createdAt: 'asc' }], include: { combination: { select: { id: true, code: true, name: true, kind: true } } } });
   }
 
   /** Sets a price. The old row is kept, and amounts already charged do not change. */
   @Need('fees.manage') @Put('fees')
   async setFee(@Me() me: CurrentUser, @Body() body: unknown) {
-    const input = parse(z.object({ yearId: uuid, schoolKind: z.enum(['OWN', 'PARTNER']), code: z.string().regex(/^[A-Z_]{2,30}$/), label: text(80), amount, frequency: z.enum(['ONCE', 'PER_TERM']) }), body);
+    const input = parse(z.object({ yearId: uuid, schoolKind: z.enum(['OWN', 'PARTNER']), learnerType: learnerType.nullable().default(null), combinationId: uuid.nullable().default(null), code: z.string().regex(/^[A-Z_]{2,30}$/), label: text(80), amount, frequency: z.enum(['ONCE', 'PER_TERM']) }), body);
+    if (input.schoolKind === 'PARTNER' ? input.learnerType || input.combinationId : !input.learnerType === !input.combinationId) throw new BadRequestException('Give the kind of student or the course this price is for');
     return this.db.$transaction(async (tx) => {
-      const old = await tx.feeItem.findFirst({ where: { yearId: input.yearId, schoolKind: input.schoolKind, code: input.code, active: true } });
+      const old = await tx.feeItem.findFirst({ where: { yearId: input.yearId, schoolKind: input.schoolKind, learnerType: input.learnerType, combinationId: input.combinationId, code: input.code, active: true } });
       if (old) await tx.feeItem.update({ where: { id: old.id }, data: { active: false } });
       const item = await tx.feeItem.create({ data: input });
-      await audit(tx, me, 'fees.changed', 'FeeItem', item.id, { code: input.code, schoolKind: input.schoolKind, from: old?.amount ?? null, to: input.amount });
+      await audit(tx, me, 'fees.changed', 'FeeItem', item.id, { code: input.code, schoolKind: input.schoolKind, learnerType: input.learnerType, combinationId: input.combinationId, from: old?.amount ?? null, to: input.amount });
       return item;
+    });
+  }
+
+  /** Takes away the price of a course. The usual price of the kind of student can only be changed. */
+  @Need('fees.manage') @Delete('fees/:id') @HttpCode(204)
+  async removeFee(@Me() me: CurrentUser, @Param('id') id: string) {
+    await this.db.$transaction(async (tx) => {
+      const { count } = await tx.feeItem.updateMany({ where: { id: parse(uuid, id), active: true, combinationId: { not: null } }, data: { active: false } });
+      if (!count) throw new NotFoundException('Price not found');
+      await audit(tx, me, 'fees.removed', 'FeeItem', id);
     });
   }
 
@@ -450,9 +504,18 @@ export class FinanceController {
     if (!term) throw new NotFoundException('Term not found');
     const students = await this.db.student.findMany({ where: { status: 'ACTIVE', billings: { none: { termId: term.id } } }, select: { id: true } });
     let billed = 0;
-    for (const s of students) if (await this.db.$transaction((tx) => this.finance.billTerm(tx, s.id, term.id, me.id))) billed++;
-    await audit(this.db, me, 'term.billed', 'Term', term.id, { billed });
-    return { billed };
+    const problems = new Set<string>();
+    for (const s of students) {
+      try {
+        if (await this.db.$transaction((tx) => this.finance.billTerm(tx, s.id, term.id, me.id))) billed++;
+      } catch (error) {
+        // A course without a price must not stop the others.
+        if (!(error instanceof ConflictException)) throw error;
+        problems.add(error.message);
+      }
+    }
+    await audit(this.db, me, 'term.billed', 'Term', term.id, { billed, problems: [...problems] });
+    return { billed, problems: [...problems] };
   }
 }
 

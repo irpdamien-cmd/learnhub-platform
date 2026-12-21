@@ -87,6 +87,7 @@ model User {
   pushDevices   PushDevice[]
   signatures    AgreementSignature[]
   sharedDocs    OfficeDocumentShare[]
+  personalSessions PersonalSession[]
 
   @@index([schoolId, role])
 }
@@ -195,12 +196,23 @@ model Subject {
   materials    Material[]
   assessments  Assessment[]
   lessons      Lesson[]
+  sessions     PersonalSession[]
 }
 
 enum ProgrammeKind {
   A_LEVEL
   TVET
   O_LEVEL
+  PRIMARY
+  PROFESSIONAL
+}
+
+/// Asked first. It decides the courses, the papers and the price.
+enum LearnerType {
+  PRIMARY
+  SECONDARY
+  PRIVATE_CANDIDATE
+  PROFESSIONAL
 }
 
 model Combination {
@@ -208,7 +220,8 @@ model Combination {
   code        String               @unique
   name        String
   kind        ProgrammeKind
-  months      Int                  @default(12)
+  /// Null when the length of the course is not decided yet.
+  months      Int?                 @default(12)
   open        Boolean              @default(false)
   /// Code on NESA's latest published registration list; null if not on it.
   nesaCode    String?
@@ -218,6 +231,7 @@ model Combination {
   classes     ClassGroup[]
   applications Application[]
   students    Student[]
+  fees        FeeItem[]
 }
 
 model CombinationSubject {
@@ -296,6 +310,7 @@ model Application {
   id            String            @id @default(uuid()) @db.Uuid
   reference     String?           @unique
   userId        String            @unique @db.Uuid
+  learnerType   LearnerType?
   schoolId      String?           @db.Uuid
   combinationId String?           @db.Uuid
   programme     StudyProgramme?
@@ -375,6 +390,7 @@ enum StudentStatus {
 model Student {
   id                 String        @id @default(uuid()) @db.Uuid
   userId             String        @unique @db.Uuid
+  learnerType        LearnerType
   schoolId           String        @db.Uuid
   combinationId      String        @db.Uuid
   classId            String?       @db.Uuid
@@ -396,6 +412,7 @@ model Student {
   meetingVisits      MeetingVisit[]
   certificates       Certificate[]
   officeAttendance   OfficeAttendance[]
+  sessions           PersonalSession[]
 
   @@index([schoolId, status])
   @@index([classId])
@@ -408,18 +425,24 @@ enum FeeFrequency {
   PER_TERM
 }
 
-/// One price per item, school kind and year. Changes create a new row.
+/// One live price per year, school kind, kind of learner, course and item. Changes create a new row.
+/// A price of a course is used in place of the same item for the kind of learner.
 model FeeItem {
-  id         String       @id @default(uuid()) @db.Uuid
-  yearId     String       @db.Uuid
-  schoolKind SchoolKind
-  code       String
-  label      String
-  amount     Int
-  frequency  FeeFrequency
-  active     Boolean      @default(true)
-  createdAt  DateTime     @default(now()) @db.Timestamptz
-  year       AcademicYear @relation(fields: [yearId], references: [id])
+  id            String       @id @default(uuid()) @db.Uuid
+  yearId        String       @db.Uuid
+  schoolKind    SchoolKind
+  /// Null at partner schools, where every learner pays the same system fee.
+  learnerType   LearnerType?
+  /// Null for the usual price of the kind of learner.
+  combinationId String?      @db.Uuid
+  code          String
+  label         String
+  amount        Int
+  frequency     FeeFrequency
+  active        Boolean      @default(true)
+  createdAt     DateTime     @default(now()) @db.Timestamptz
+  year          AcademicYear @relation(fields: [yearId], references: [id])
+  combination   Combination? @relation(fields: [combinationId], references: [id])
 
   @@index([yearId, schoolKind])
 }
@@ -460,6 +483,8 @@ model LedgerEntry {
   reference   String?
   claimId     String?      @unique @db.Uuid
   reversesId  String?      @unique @db.Uuid
+  /// Personal sessions are charged and paid apart from the usual fees.
+  sessionId   String?      @db.Uuid
   createdById String?      @db.Uuid
   createdAt   DateTime     @default(now()) @db.Timestamptz
   student     Student      @relation(fields: [studentId], references: [id])
@@ -468,8 +493,10 @@ model LedgerEntry {
   reverses    LedgerEntry? @relation("reversal", fields: [reversesId], references: [id])
   reversedBy  LedgerEntry? @relation("reversal")
   receipt     Receipt?
+  session     PersonalSession? @relation(fields: [sessionId], references: [id])
 
   @@index([studentId, createdAt])
+  @@index([sessionId])
 }
 
 enum ClaimStatus {
@@ -494,7 +521,10 @@ model PaymentClaim {
   reviewedAt   DateTime?    @db.Timestamptz
   reviewNote   String?
   createdAt    DateTime     @default(now()) @db.Timestamptz
+  /// Set when the money is for one personal session.
+  sessionId    String?      @db.Uuid
   student      Student      @relation(fields: [studentId], references: [id])
+  session      PersonalSession? @relation(fields: [sessionId], references: [id])
   entry        LedgerEntry?
 
   @@index([status, createdAt])
@@ -597,7 +627,9 @@ model MaterialVersion {
   fileName        String
   mime            String
   size            BigInt
-  storageKey      String
+  /// Null when the video plays from YouTube.
+  storageKey      String?
+  youtubeId       String?
   status          ReviewStatus @default(DRAFT)
   videoState      VideoState   @default(NONE)
   videoError      String?
@@ -903,6 +935,45 @@ model MeetingVisit {
   student   Student   @relation(fields: [studentId], references: [id])
 
   @@index([meetingId, studentId])
+}
+
+enum SessionStatus {
+  REQUESTED
+  ADMITTED
+  DECLINED
+  CANCELLED
+  HELD
+}
+
+/// One student with one teacher. It has its own price, paid apart from the usual fees.
+model PersonalSession {
+  id              String        @id @default(uuid()) @db.Uuid
+  studentId       String        @db.Uuid
+  subjectId       String        @db.Uuid
+  teacherId       String        @db.Uuid
+  topic           String
+  startsAt        DateTime      @db.Timestamptz
+  endsAt          DateTime      @db.Timestamptz
+  /// The price on the day of the booking.
+  price           Int
+  status          SessionStatus @default(REQUESTED)
+  /// Why it was declined or cancelled.
+  note            String?
+  decidedById     String?       @db.Uuid
+  decidedAt       DateTime?     @db.Timestamptz
+  roomName        String?       @unique
+  openedAt        DateTime?     @db.Timestamptz
+  studentJoinedAt DateTime?     @db.Timestamptz
+  createdAt       DateTime      @default(now()) @db.Timestamptz
+  student         Student       @relation(fields: [studentId], references: [id])
+  subject         Subject       @relation(fields: [subjectId], references: [id])
+  teacher         User          @relation(fields: [teacherId], references: [id])
+  entries         LedgerEntry[]
+  claims          PaymentClaim[]
+
+  @@index([teacherId, startsAt])
+  @@index([studentId, startsAt])
+  @@index([status, startsAt])
 }
 
 model CalendarEvent {

@@ -5,6 +5,7 @@ import { Me, Need } from './auth.js';
 import { addDays, audit, type CurrentUser, day, Db, formatKigali, inSchool, kigaliTime, kigaliToday, newToken, parse, text, type Tx, uuid } from './common.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { Notifier } from './notifications.js';
+import { lockTeacher, TAKEN } from './sessions.js';
 import { Settings } from './settings.js';
 
 const minute = z.number().int().min(0).max(1440);
@@ -53,7 +54,10 @@ export class ScheduleController {
       this.db.user.findMany({ where: { role: 'TEACHER' }, select: { id: true, fullName: true } }),
     ]);
     const names = new Map(people.map((p) => [p.id, p.fullName]));
-    return { lessons: lessons.map((l) => ({ ...l, teacher: names.get(l.teacherId) ?? '' })), events };
+    // A person's own admitted sessions stand beside their classes.
+    const own = me.role === 'TEACHER' ? { teacherId: me.id } : me.studentId ? { studentId: me.studentId } : null;
+    const sessions = own ? await this.db.personalSession.findMany({ where: { ...own, status: { in: ['ADMITTED', 'HELD'] }, startsAt: window }, orderBy: { startsAt: 'asc' }, select: { id: true, startsAt: true, endsAt: true, status: true, subject: { select: { name: true } }, teacher: { select: { fullName: true } }, student: { select: { user: { select: { fullName: true } } } } } }) : [];
+    return { sessions: sessions.map((s) => ({ ...s, teacher: s.teacher.fullName, student: s.student.user.fullName })), lessons: lessons.map((l) => ({ ...l, teacher: names.get(l.teacherId) ?? '' })), events };
   }
 
   private async events(me: CurrentUser, window: { gte: Date; lt: Date }) {
@@ -116,6 +120,8 @@ export class ScheduleController {
   // ── Timetable ──
 
   private async clashes(tx: Tx, slots: { startsAt: Date; endsAt: Date }[], who: { teacherId: string; classId: string; roomId: string | null }, ignoreId?: string) {
+    await lockTeacher(tx, who.teacherId);
+    const booked = await tx.personalSession.findMany({ where: { teacherId: who.teacherId, status: { in: [...TAKEN] }, startsAt: { lt: slots.at(-1)!.endsAt }, endsAt: { gt: slots[0]!.startsAt } }, select: { startsAt: true, endsAt: true } });
     const found = await tx.lesson.findMany({
       where: {
         status: { not: 'CANCELLED' }, ...(ignoreId ? { id: { not: ignoreId } } : {}),
@@ -124,10 +130,11 @@ export class ScheduleController {
       },
       include: { class: { select: { name: true } }, subject: { select: { name: true } } },
     });
-    return slots.flatMap((s) => found.filter((l) => l.startsAt < s.endsAt && l.endsAt > s.startsAt).map((l) => {
+    const personal = slots.flatMap((s) => booked.filter((b) => b.startsAt < s.endsAt && b.endsAt > s.startsAt).map((b) => `The teacher has a personal session on ${dateLabel(b.startsAt)} at ${timeLabel(b.startsAt)}`));
+    return [...personal, ...slots.flatMap((s) => found.filter((l) => l.startsAt < s.endsAt && l.endsAt > s.startsAt).map((l) => {
       const reason = l.teacherId === who.teacherId ? 'The teacher' : l.classId === who.classId ? 'The class' : 'The room';
       return `${reason} is busy on ${dateLabel(l.startsAt)} at ${timeLabel(l.startsAt)}: ${l.subject.name}, ${l.class.name}`;
-    }));
+    }))];
   }
 
   private async mustBeFree(teacherId: string, slots: { date: string; start: number; end: number }[]): Promise<void> {

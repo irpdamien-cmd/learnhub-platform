@@ -12,6 +12,7 @@ import { currentAgreement } from './agreements.js';
 import { audit, type AuthedRequest, type CurrentUser, Db, decrypt, encrypt, newToken, parse, sha256, text, type Tx, uuid } from './common.js';
 import { config, isProduction } from './config.js';
 import type { RoleName, TokenPurpose } from './generated/prisma/enums.js';
+import { learnerType } from './learners.js';
 import { Notifier } from './notifications.js';
 import { type Permission, permissionsFor, PRIVILEGED } from './permissions.js';
 import { Settings } from './settings.js';
@@ -185,7 +186,7 @@ export class AuthController {
   @Public() @Post('register') @HttpCode(202)
   async register(@Body() body: unknown, @Req() req: FastifyRequest) {
     await limit(this.db, `register:${req.ip}`, 20, 3600);
-    const input = parse(z.object({ email, fullName: text(120), phone: text(20).optional(), password: passwordRule }), body);
+    const input = parse(z.object({ email, fullName: text(120), phone: text(20).optional(), password: passwordRule, learnerType: learnerType.optional() }), body);
     const passwordHash = await hashPassword(input.password);
     await this.db.$transaction(async (tx) => {
       const existing = await tx.user.findUnique({ where: { email: input.email } });
@@ -197,7 +198,7 @@ export class AuthController {
       const data = { fullName: input.fullName, phone: input.phone ?? null, passwordHash };
       const user = existing
         ? await tx.user.update({ where: { id: existing.id }, data })
-        : await tx.user.create({ data: { ...data, email: input.email, role: 'STUDENT', application: { create: {} } } });
+        : await tx.user.create({ data: { ...data, email: input.email, role: 'STUDENT', application: { create: { learnerType: input.learnerType ?? null } } } });
       const token = await this.auth.issueToken(tx, user.id, 'VERIFY_EMAIL', 24);
       await this.notifier.send(tx, user.id, 'account.verify', { name: user.fullName, link: `${config.WEB_ORIGIN}/verify?token=${token}` }, `verify:${sha256(token)}`);
     });
