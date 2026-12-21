@@ -14,6 +14,9 @@ const EMAIL = 'new.applicant@example.test';
 const SECRET = 'Applicant-2026-pass';
 const mails = () => { const dir = join(process.env.STACK_DIR!, 'mail'); return readdirSync(dir).sort().map((f) => readFileSync(join(dir, f), 'utf8')); };
 
+// Windows left open would fill the memory of a small computer before the story ends.
+test.afterEach(async ({ browser }) => { await Promise.all(browser.contexts().map((c) => c.close())); });
+
 async function as(browser: Browser, role: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await signInAs(page, role);
@@ -52,9 +55,9 @@ test('a visitor registers, confirms the email and sends an application', async (
   await me.getByRole('link', { name: 'Fill in my application' }).click();
   await expect(me.getByRole('radio', { name: /Private candidate/ })).toBeChecked();
   // A private candidate chooses among secondary courses only.
-  await expect(me.getByLabel('Course').locator('option', { hasText: 'Primary 1' })).toHaveCount(0);
+  await expect(me.getByLabel('Course', { exact: true }).locator('option', { hasText: 'Primary 1' })).toHaveCount(0);
   await me.getByLabel('School', { exact: true }).selectOption({ index: 0 });
-  await me.getByLabel('Course').selectOption({ label: 'MCB: Mathematics, Chemistry, Biology' });
+  await me.getByLabel('Course', { exact: true }).selectOption({ label: 'MCB: Mathematics, Chemistry, Biology' });
   await me.getByLabel('How you want to study').selectOption('ONLINE');
   await me.getByRole('button', { name: 'Save and continue' }).click();
   for (const [label, value] of [['Full name', 'Keza Example'], ['Date of birth', '2001-02-03'], ['Nationality', 'Rwandan'], ['ID or passport number', 'PC000111'], ['Province', 'Kigali'], ['District', 'Kicukiro'], ['Sector', 'Example'], ['Cell', 'Example']] as const) await me.getByLabel(label, { exact: true }).fill(value);
@@ -190,7 +193,7 @@ test('a video from YouTube is approved and plays inside LearnHub', async ({ brow
   await form.getByLabel(/Address of the video/).fill('https://example.com/video');
   await form.getByLabel('Length in minutes').fill('40');
   await form.getByRole('button', { name: 'Add video' }).click();
-  await expect(form.getByText(/Copy the address of one YouTube video/)).toBeVisible();
+  await expect(form.getByText(/Copy the address of one YouTube video/).first()).toBeVisible();
   await form.getByLabel(/Address of the video/).fill('https://youtu.be/aqz-KE-bpKQ');
   await form.getByRole('button', { name: 'Add video' }).click();
   const card = teacher.locator('.panel', { hasText: 'Logarithms on YouTube' });

@@ -1,8 +1,8 @@
 {
  "area": "Backend workflows and permissions",
- "ranAt": "2026-12-21T15:57:34.058Z",
- "passed": 34,
- "failed": 17,
+ "ranAt": "2026-12-21T16:35:13.236Z",
+ "passed": 51,
+ "failed": 0,
  "cases": [
   {
    "name": "every route refuses visitors unless it is public",
@@ -98,7 +98,7 @@
   },
   {
    "name": "a student cannot open another student's receipt or documents",
-   "ok": false
+   "ok": true
   },
   {
    "name": "finance totals match the ledger, and the export blocks formulas",
@@ -106,67 +106,67 @@
   },
   {
    "name": "material is invisible until approved, and the old version stays until a new one is approved",
-   "ok": false
+   "ok": true
   },
   {
    "name": "the Main Administrator adds a chapter and a lesson, and somebody else approves it",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a student of another combination does not see the material",
-   "ok": false
+   "ok": true
   },
   {
    "name": "exam: answers stay hidden, marking is exact, three more attempts, then remedial",
-   "ok": false
+   "ok": true
   },
   {
    "name": "the time limit is kept by the server",
-   "ok": false
+   "ok": true
   },
   {
    "name": "camera signals alone never change a mark",
-   "ok": false
+   "ok": true
   },
   {
    "name": "timetable refuses clashes, and the database does too",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a lesson reminder goes out once, and again only if the lesson moves",
-   "ok": false
+   "ok": true
   },
   {
    "name": "attendance, reports and the head teacher signature",
-   "ok": false
+   "ok": true
   },
   {
    "name": "online class: the teacher opens it, only the class may join",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a video is converted, streamed through a signed link, and cannot be downloaded",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a video from YouTube goes through approval and opens in the library",
-   "ok": false
+   "ok": true
   },
   {
    "name": "personal session: booked, admitted by the teacher, paid apart from the fees, and opened",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a cancelled session takes its charge back, and the money paid counts for the usual fees",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a request nobody answers is closed once its time has come",
-   "ok": false
+   "ok": true
   },
   {
    "name": "a suspended student loses access at once",
-   "ok": false
+   "ok": true
   },
   {
    "name": "students pay into the account in the settings, with their student ID as reference",

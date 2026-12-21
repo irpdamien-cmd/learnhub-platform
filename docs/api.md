@@ -153,6 +153,7 @@ The last column is the permission that is needed. The table of roles is in [arch
 | GET | `/api/content` | `content.create` or `content.approve` |
 | POST | `/api/content/chapters` | `content.create` |
 | POST | `/api/content` | `content.create` |
+| POST | `/api/content/:id/youtube` | `content.create` |
 | POST | `/api/content/:id/versions` | `content.create` |
 | POST | `/api/content/:id/submit` | `content.create` |
 | GET | `/api/content/versions/:id/preview` | `content.create` or `content.approve` |
@@ -209,6 +210,7 @@ The last column is the permission that is needed. The table of roles is in [arch
 | POST | `/api/finance/adjustments/:id/decide` | `finance.adjust` |
 | GET | `/api/finance/fees` | `finance.view` or `fees.manage` |
 | PUT | `/api/finance/fees` | `fees.manage` |
+| DELETE | `/api/finance/fees/:id` | `fees.manage` |
 | POST | `/api/finance/terms/:id/bill` | `fees.manage` |
 
 ### notifications
@@ -310,6 +312,20 @@ The last column is the permission that is needed. The table of roles is in [arch
 | POST | `/api/schedule/visits/:id` | `learn` |
 | POST | `/api/schedule/lessons/:id/end` | Anyone signed in |
 | GET | `/api/schedule/terms` | `timetable.manage` |
+
+### sessions
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/sessions` | Anyone signed in |
+| GET | `/api/sessions/options` | `learn` |
+| GET | `/api/sessions/times` | `learn` |
+| POST | `/api/sessions` | `learn` |
+| POST | `/api/sessions/:id/admit` | Anyone signed in |
+| POST | `/api/sessions/:id/decline` | Anyone signed in |
+| POST | `/api/sessions/:id/cancel` | Anyone signed in |
+| POST | `/api/sessions/:id/join` | Anyone signed in |
+| POST | `/api/sessions/:id/end` | Anyone signed in |
 
 ### weekly-reports
 

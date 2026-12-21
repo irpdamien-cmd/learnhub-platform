@@ -1,8 +1,8 @@
 {
  "area": "Browser workflows, pages and accessibility",
- "ranAt": "2026-12-19T19:22:16.761Z",
- "passed": 63,
- "failed": 2,
+ "ranAt": "2026-12-21T18:03:16.204Z",
+ "passed": 89,
+ "failed": 0,
  "cases": [
   {
    "name": "website / light (computer)",
@@ -30,7 +30,7 @@
   },
   {
    "name": "website /learning light (computer)",
-   "ok": false
+   "ok": true
   },
   {
    "name": "website /learning light (phone)",
@@ -262,7 +262,103 @@
   },
   {
    "name": "a visitor registers, confirms the email and sends an application (computer)",
-   "ok": false
+   "ok": true
+  },
+  {
+   "name": "Student Affairs checks the documents and approves (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student sends a payment, and the accountant confirms it (computer)",
+   "ok": true
+  },
+  {
+   "name": "Student Affairs places the student in a class (computer)",
+   "ok": true
+  },
+  {
+   "name": "a lesson reaches students only after the head teacher approves it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the sample video plays as a stream (computer)",
+   "ok": true
+  },
+  {
+   "name": "a video from YouTube is approved and plays inside LearnHub (computer)",
+   "ok": true
+  },
+  {
+   "name": "a student books a personal session, the teacher admits it, and the student pays for it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator sets the price of a professional course, and the website shows it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student fails a test, sees what to study, then passes (computer)",
+   "ok": true
+  },
+  {
+   "name": "a teacher marks a written answer (computer)",
+   "ok": true
+  },
+  {
+   "name": "a teacher builds a camera exam, and a warning never decides the result (computer)",
+   "ok": true
+  },
+  {
+   "name": "the timetable refuses a clash and tells students about a change (computer)",
+   "ok": true
+  },
+  {
+   "name": "a live class: the teacher opens it, the student joins, attendance is recorded (computer)",
+   "ok": true
+  },
+  {
+   "name": "the head teacher signs a report and the student downloads it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the student signs the agreement, adds a photo, and the office downloads the registration form (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator adds a teacher and a lesson (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator shares a document with a teacher (computer)",
+   "ok": true
+  },
+  {
+   "name": "Student Affairs issues a certificate, and the student sees it (computer)",
+   "ok": true
+  },
+  {
+   "name": "the head teacher plans the monthly class, and the student sees it (computer)",
+   "ok": true
+  },
+  {
+   "name": "a discount needs the Main Administrator, and leaves a trace (computer)",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator changes a setting and invites a teacher (computer)",
+   "ok": true
+  },
+  {
+   "name": "a staff member must add a second sign-in step (computer)",
+   "ok": true
+  },
+  {
+   "name": "a student cannot open staff pages, and signing out closes the portal (computer)",
+   "ok": true
+  },
+  {
+   "name": "a visitor sends an enquiry and the office sees it (computer)",
+   "ok": true
   }
  ],
  "note": "Run in Microsoft Edge at computer and phone size. Accessibility rules: WCAG 2.2 A and AA, automatic checks only."
