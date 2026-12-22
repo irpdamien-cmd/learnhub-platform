@@ -168,11 +168,25 @@ export function History() {
 
 // ── System and tests ──
 
+/** Shown only while invented students are in the database. */
+function DemoStudents() {
+  const { me } = useMe();
+  const q = useGet<{ students: number }>(me.permissions.includes('settings.manage') ? '/admin/demo' : null);
+  if (!q.data?.students) return null;
+  return (
+    <Panel title="Demo students">
+      <p className="max-w-prose">{q.data.students} invented students are here for trying LearnHub. Their accounts end with @demo.learnhub.test. Removing them also removes their applications, papers, payments, tests, attendance and personal sessions. Real students, staff and lessons stay, and the change history records the removal.</p>
+      <Act kind="danger" label="Remove demo students" ask="Type REMOVE DEMO STUDENTS to confirm" run={async (confirm) => { const r = await api('POST', '/admin/demo/remove', { confirm }); notify(`Removed ${r.students} demo students and ${r.records} of their records`); await q.reload(); }} />
+    </Panel>
+  );
+}
+
 export function System() {
   const q = useGet('/system/status');
   const sent = useGet<any[]>('/notifications/deliveries');
   return (
     <Page title="System and tests" actions={<button className="btn quiet" onClick={() => void q.reload()}>Check again</button>}>
+      <DemoStudents />
       <Load q={q}>{(d) => (
         <>
           <Panel title="Running now"><Facts items={[['Version', d.version], ['Environment', word(d.environment.toUpperCase())], ['Running since', fmtDateTime(d.startedAt)], ['Memory', `${d.memoryMb} MB`], ['Database', `PostgreSQL ${d.database.version}, answered in ${d.database.responseMs} ms`], ['Database changes applied', d.database.migrations], ['File storage', `${d.storage.driver === 'local' ? 'This computer' : 'S3 storage'}, ${d.storage.ok ? 'working' : 'not writable'}`], ['Email', d.email.sendsRealEmail ? 'Sends real email' : 'Test mode: kept here, not sent'], ['Emails', Object.entries(d.email.queue).map(([k, n]) => `${word(k)} ${n}`).join(', ') || 'None'], ['Videos', Object.entries(d.video).filter(([k]) => k !== 'NONE').map(([k, n]) => `${word(k)} ${n}`).join(', ') || 'None']]} /></Panel>

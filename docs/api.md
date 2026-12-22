@@ -189,6 +189,13 @@ The last column is the permission that is needed. The table of roles is in [arch
 | GET | `/api/system/health` | Everyone |
 | GET | `/api/system/status` | `system.view` |
 
+### admin/demo
+
+| Method | Address | Needs |
+|---|---|---|
+| GET | `/api/admin/demo` | `settings.manage` |
+| POST | `/api/admin/demo/remove` | `settings.manage` |
+
 ### finance
 
 | Method | Address | Needs |

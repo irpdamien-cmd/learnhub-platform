@@ -14,7 +14,11 @@ const wait = async (address) => {
 const launch = (args, cwd) => spawn(process.execPath, args, { cwd, stdio: 'inherit', env: { ...process.env, NEXT_TELEMETRY_DISABLED: '1' } });
 
 execFileSync(process.execPath, [join(root, 'scripts/db.mjs'), 'start'], { stdio: 'inherit' });
-if (!(await up(health))) launch(['dist/app.js'], join(root, 'apps/api'));
+if (!(await up(health))) {
+  // After an update, the database may need new tables before the server can start.
+  execFileSync(process.execPath, [join(root, 'node_modules/prisma/build/index.js'), 'migrate', 'deploy'], { cwd: join(root, 'apps/api'), stdio: 'inherit' });
+  launch(['dist/app.js'], join(root, 'apps/api'));
+}
 await wait(health);
 if (!(await up(`${site}/login`))) launch([join(root, 'node_modules/next/dist/bin/next'), 'start', '-p', new URL(site).port || '3000'], join(root, 'apps/web'));
 await wait(`${site}/login`);

@@ -816,6 +816,38 @@ describe('photos, agreements, documents, weekly reports, certificates and monthl
   });
 });
 
+describe('demo students', () => {
+  test('the Main Administrator removes demo students with all their records, and real students stay', async () => {
+    const demo = await enrolled(97, null);
+    await db.user.update({ where: { id: demo.userId }, data: { email: 'student97@demo.learnhub.test' } });
+    const real = await db.student.findFirst({ where: { id: { not: demo.studentId }, ledger: { some: {} } } }) ?? await db.student.findUniqueOrThrow({ where: { id: (await enrolled(98, null)).studentId } });
+    const realLedger = await db.ledgerEntry.count({ where: { studentId: real.id } });
+    const students = await db.student.count();
+    const files = (await db.document.findMany({ where: { application: { userId: demo.userId } } })).length;
+    assert.ok(files > 0);
+
+    ok(await w.as.head.get('/admin/demo'), 403);
+    assert.equal((await w.as.admin.get('/admin/demo')).body.students, 1);
+    ok(await w.as.admin.post('/admin/demo/remove', { confirm: 'yes' }), 400);
+    const r = await w.as.admin.post('/admin/demo/remove', { confirm: 'REMOVE DEMO STUDENTS' });
+    ok(r);
+    assert.equal(r.body.students, 1);
+    assert.ok(r.body.records > 5 && r.body.files >= files);
+
+    assert.equal(await db.user.count({ where: { id: demo.userId } }), 0);
+    assert.equal(await db.ledgerEntry.count({ where: { studentId: demo.studentId } }), 0);
+    assert.equal(await db.student.count(), students - 1);
+    assert.equal(await db.ledgerEntry.count({ where: { studentId: real.id } }), realLedger);
+    assert.equal((await w.as.admin.get('/admin/demo')).body.students, 0);
+    assert.ok(await db.auditLog.findFirst({ where: { action: 'demo.students_removed' } }));
+    // The exception is for demo students only: a real payment line still cannot be removed.
+    await assert.rejects(db.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(`SELECT set_config('learnhub.removing_demo', 'on', true)`);
+      await tx.ledgerEntry.deleteMany({ where: { studentId: real.id } });
+    }), /append-only/);
+  });
+});
+
 describe('dashboards, enquiries and messages', () => {
   test('every role gets its dashboard', async () => {
     for (const c of Object.values(w.as)) ok(await c.get('/dashboard'));

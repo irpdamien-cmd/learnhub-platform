@@ -84,11 +84,11 @@ try {
       await get('Home page data', '/dashboard');
       await think();
       const rows = await get('Library', '/library');
-      if (!seen && Array.isArray(rows)) { seen = true; for (const r of rows.filter((x) => x.poster).slice(0, 4)) await call('Picture of a video', null, 'GET', `${API}${r.poster}`); }
+      if (!seen && Array.isArray(rows)) { seen = true; for (const r of rows.filter((x) => x.poster?.startsWith('/')).slice(0, 4)) await call('Picture of a video', null, 'GET', `${API}${r.poster}`); }
       const pick = Array.isArray(rows) && rows.length ? rows[Math.floor(Math.random() * rows.length)] : null;
       if (pick) {
         const o = await get('Open a lesson', `/library/${pick.id}/open`);
-        if (o.kind === 'VIDEO') {
+        if (o.kind === 'VIDEO' && o.url) { // a YouTube video has no address of ours
           const base = `${API}${o.url.slice(0, o.url.lastIndexOf('/') + 1)}`;
           await call('Video playlist', null, 'GET', `${base}master.m3u8`);
           await call('Video playlist', null, 'GET', `${base}360p.m3u8`);

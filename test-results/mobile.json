@@ -1,8 +1,8 @@
 {
  "area": "Mobile app",
- "ranAt": "2026-12-21T16:14:24.820Z",
- "passed": 13,
- "failed": 2,
+ "ranAt": "2026-12-21T18:56:38.105Z",
+ "passed": 15,
+ "failed": 0,
  "cases": [
   {
    "name": "Types are correct",
@@ -22,7 +22,7 @@
   },
   {
    "name": "A wrong password is refused",
-   "ok": false
+   "ok": true
   },
   {
    "name": "Office staff are sent to the website",
@@ -30,7 +30,7 @@
   },
   {
    "name": "A student books a personal session, and the teacher admits it in the app",
-   "ok": false
+   "ok": true
   },
   {
    "name": "A video from YouTube opens inside the app and can be marked as finished",

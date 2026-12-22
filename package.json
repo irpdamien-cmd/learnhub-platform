@@ -21,7 +21,8 @@
     "@playwright/test": "^1.66.1"
   },
   "overrides": {
-    "effect": "^3.22.6"
+    "effect": "^3.22.6",
+    "mysql2": "^3.27.0"
   },
   "scripts": {
     "setup": "node scripts/setup-env.mjs",

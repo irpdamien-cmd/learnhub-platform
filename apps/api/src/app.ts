@@ -15,6 +15,7 @@ import { Db } from './common.js';
 import { config } from './config.js';
 import { ContentController, LibraryController, Media, MediaController } from './content.js';
 import { DashboardController, SystemController } from './dashboard.js';
+import { DemoController, DemoData } from './demo.js';
 import { Finance, FinanceController } from './finance.js';
 import { NotificationController } from './notification.controller.js';
 import { CertificatesController, DocumentsController, OfficeClassController } from './office.js';
@@ -81,7 +82,7 @@ function safeJson(value: unknown): string {
   }
 }
 
-const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, People, Reports, Weekly, PersonalSessions];
+const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assessments, People, Reports, Weekly, PersonalSessions, DemoData];
 
 @Global()
 @Module({
@@ -90,7 +91,7 @@ const providers = [Db, Settings, Storage, Notifier, Auth, Finance, Media, Assess
     MyApplicationController, ApplicationsController, FinanceController, NotificationController,
     ContentController, LibraryController, MediaController, AssessmentController, MyAssessmentController,
     ScheduleController, ReportController, DashboardController, SystemController,
-    RecordsController, DocumentsController, CertificatesController, OfficeClassController, WeeklyController, PersonalSessionsController,
+    RecordsController, DocumentsController, CertificatesController, OfficeClassController, WeeklyController, PersonalSessionsController, DemoController,
   ],
   providers: [...providers, Worker, { provide: APP_GUARD, useClass: AuthGuard }],
 })

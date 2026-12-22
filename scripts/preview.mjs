@@ -161,8 +161,8 @@ try {
   await shot('timetable', 'Timetable');
   await tab('More');
   await button('My fees').waitFor();
-  await shot('more', 'More', { sessions: button('Personal sessions'), fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), papers: button('My papers'), account: button('My account'), login: button('Sign out') });
-  for (const [path, title, name, text] of [['sessions', 'Personal sessions', 'Personal sessions', 'Waiting for the teacher'], ['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['papers', 'My papers', 'My papers', 'Registration form'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
+  await shot('more', 'More', { sessions: button(/^Personal sessions/), fees: button('My fees'), reports: button('Reports and attendance'), messages: button(/^Messages/), papers: button('My papers'), account: button('My account'), login: button('Sign out') });
+  for (const [path, title, name, text] of [['sessions', 'Personal sessions', /^Personal sessions/, 'Waiting for the teacher'], ['fees', 'My fees', 'My fees', 'The name you must see'], ['reports', 'Reports and attendance', 'Reports and attendance', 'Attendance'], ['papers', 'My papers', 'My papers', 'Registration form'], ['messages', 'Messages', /^Messages/, /New|You have no messages/], ['account', 'My account', 'My account', 'This phone']]) {
     await button(name).click();
     await page.getByText(text).filter({ visible: true }).first().waitFor();
     await shot(path, title, { more: page.getByRole('button', { name: /back/i }), ...(path === 'sessions' ? { book: button('Book a session') } : {}) });

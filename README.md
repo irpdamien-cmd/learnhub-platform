@@ -54,6 +54,16 @@ npm start -w apps/web
 
 Open http://localhost:3000/login. In the demo, buttons under the sign-in form open each of the six roles. All people and results in the demo are invented. The buttons do not exist on a production server.
 
+### Removing the demo students
+
+Every invented student has an account ending in `@demo.learnhub.test`. The Main Administrator removes them all under **System and tests**, with the button **Remove demo students** (it asks to type REMOVE DEMO STUDENTS). The same from the command line:
+
+```powershell
+npm run seed remove-demo
+```
+
+This removes those students with their applications, papers, payments, tests, attendance, personal sessions and files. Real students, staff, lessons and the change history stay, and the change history records the removal. Payment lines of real students can still never be deleted. The demo staff accounts stay; block them under **Staff accounts** when they are no longer needed.
+
 ## Guides
 
 - [Requirements and catalogue](docs/01-requirements-and-catalogue.md)

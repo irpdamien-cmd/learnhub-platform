@@ -66,7 +66,8 @@ test('A student books a personal session, and the teacher admits it in the app',
 test('A video from YouTube opens inside the app and can be marked as finished', async ({ page }) => {
   const errors = await signIn(page);
   await tab(page, 'Lessons');
-  await page.getByRole('link', { name: /A film from YouTube/ }).last().click();
+  await expect(page.getByRole('link', { name: /Arithmetic sequences/ })).toBeVisible();
+  await page.getByRole('link', { name: /A film from YouTube/ }).last().click(); // the home page behind it has the same card
   await expect(page.locator('iframe[src^="https://www.youtube-nocookie.com/embed/"]')).toBeVisible();
   await shot(page, 'youtube');
   await page.getByRole('button', { name: 'I have finished this video' }).click();
