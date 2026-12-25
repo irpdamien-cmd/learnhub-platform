@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { api, fmtDate, fmtDateTime, money, useGet, word } from '@/lib/api';
 import { Act, Bars, Facts, Form, Load, Page, Panel, Table, Tag } from '../ui';
 import { Blocks } from '../blocks';
+import { TEMPLATES } from './manual';
 import { PhotoPanel } from './records';
 import { useMe } from './shell';
 import { VideoCard } from './student';
@@ -53,7 +54,7 @@ function StudentHome({ d }: { d: any }) {
   const total = attended.reduce((n, [, c]) => n + c, 0);
   return (
     <>
-      <section className="welcome"><div className="grow"><h2>{d.student.combination}</h2><Facts items={[['Student ID', d.student.registrationNumber], ['Class', d.student.class ?? 'Your school will place you in a class soon'], ['Attendance', total ? `${Math.round(((total - (d.attendance.ABSENT ?? 0)) / total) * 100)}% of ${total} classes` : 'No class recorded yet']]} /></div><Blocks code={d.student.code} size="3.6rem" /></section>
+      <section className="welcome"><div className="grow"><h2>{d.student.only ? `${d.progress.map((p: any) => p.name).join(', ')} only` : d.student.combination}</h2>{d.student.only && <p className="soft">{d.student.code}: {d.student.combination}</p>}<Facts items={[['Student ID', d.student.registrationNumber], ['Class', d.student.class ?? 'Your school will place you in a class soon'], ['Attendance', total ? `${Math.round(((total - (d.attendance.ABSENT ?? 0)) / total) * 100)}% of ${total} classes` : 'No class recorded yet']]} /></div><Blocks code={d.student.code} size="3.6rem" /></section>
       {!me.hasPhoto && <div className="note wait"><p>Add your photo, so your registration form is complete.</p><Link className="btn" href="/portal/account">Add my photo</Link></div>}
       {d.account.overdueAmount > 0 && <div className="note bad"><p>{money(d.account.overdueAmount)} is overdue.</p><Link className="btn" href="/portal/fees">Pay my fees</Link></div>}
       <NextVideos />
@@ -78,6 +79,7 @@ function TeacherHome({ d }: { d: any }) {
         <Panel title="Next classes" actions={<Link href="/portal/timetable">Timetable</Link>}><Lessons items={d.lessons} /></Panel>
       </div>
       {d.rejected.length > 0 && <Panel title="Materials to correct"><ul className="list">{d.rejected.map((m: any) => <li key={m.id}><strong>{m.title}</strong><span>{m.reason}</span></li>)}</ul></Panel>}
+      <Panel title="Lesson templates" actions={<Link href="/portal/help">User manual</Link>}><p>Prepare your slides, lesson plan, notes and tests with the LearnHub templates.</p><div className="row">{TEMPLATES.map(([file, name]) => <a key={file} className="btn quiet" href={`/templates/${file}`} download>{name}</a>)}</div></Panel>
       <Panel title="Your classes"><Table caption="Your classes" head={['Class', 'Subject', 'Students']} empty="The head teacher has not given you a class yet." rows={d.classes.map((c: any) => [c.class.name, c.subject.name, c.class._count.students])} /></Panel>
     </>
   );

@@ -140,7 +140,7 @@ export class PersonalSessionsController {
   @Need('learn') @Get('options')
   async options(@Me() me: CurrentUser) {
     const s = await this.learner(me);
-    const subjects = s.combination.subjects.map((x) => x.subject).sort((a, b) => a.name.localeCompare(b.name));
+    const subjects = s.combination.subjects.filter((x) => !s.subjectIds.length || s.subjectIds.includes(x.subjectId)).map((x) => x.subject).sort((a, b) => a.name.localeCompare(b.name));
     const teachers = await this.teachers(s.schoolId, subjects.map((x) => x.id));
     return {
       price: (await this.settings.get('sessions.prices'))[s.learnerType], hours: await this.settings.get('sessions.block_hours'), maxBlocks: MAX_BLOCKS, payFirst: await this.settings.get('sessions.pay_first'), noticeHours: await this.settings.get('sessions.notice_hours'),
@@ -184,7 +184,7 @@ export class PersonalSessionsController {
   async book(@Me() me: CurrentUser, @Body() body: unknown) {
     const input = parse(z.object({ subjectId: uuid, teacherId: uuid, date: z.iso.date(), start: z.number().int().min(0).max(1439), blocks: z.number().int().min(1).max(MAX_BLOCKS), topic: text(500) }), body);
     const s = await this.learner(me);
-    if (!s.combination.subjects.some((x) => x.subjectId === input.subjectId)) throw new BadRequestException('Choose a subject of your course');
+    if (!s.combination.subjects.some((x) => x.subjectId === input.subjectId) || (s.subjectIds.length && !s.subjectIds.includes(input.subjectId))) throw new BadRequestException('Choose a subject of your course');
     if (!(await this.teachers(s.schoolId, [input.subjectId])).some((t) => t.id === input.teacherId)) throw new BadRequestException('Choose a teacher of this subject');
     const price = (await this.settings.get('sessions.prices'))[s.learnerType] * input.blocks;
     const hours = await this.settings.get('sessions.block_hours');

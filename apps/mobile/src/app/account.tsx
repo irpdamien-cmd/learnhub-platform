@@ -1,7 +1,8 @@
 import * as DocumentPicker from 'expo-document-picker';
+import * as Linking from 'expo-linking';
 import { useEffect, useState } from 'react';
 import { Image, Platform } from 'react-native';
-import { api, base64, fmtDateTime, raw, useGet } from '../api';
+import { api, base64, fmtDateTime, raw, SERVER, useGet } from '../api';
 import { useMe } from '../me';
 import { enablePush } from '../push';
 import { Button, Card, Facts, Field, Line, Load, Note, Screen, T } from '../ui';
@@ -34,6 +35,24 @@ function Photo() {
   );
 }
 
+/** The short user manual of the app. The full one, for every role, is on the website. */
+const MANUAL: Record<string, string[]> = {
+  STUDENT: [
+    'Home shows your next classes, tests and payment.',
+    'Lessons: open a subject, watch the video first, then read the notes and materials.',
+    'Tests: start a test when it opens. Some tests use the camera; the app tells you first.',
+    'My fees: pay with eKash (*182*1*2#) using your student ID as reference, then add the payment so the accountant can confirm it. You get a reminder 3 days before each payment is due.',
+    'Personal sessions: book 2 hours with a teacher of your subject. They are paid apart from the term fees.',
+    'Messages shows every reminder and decision. They also come by email.',
+  ],
+  TEACHER: [
+    'Home shows your next classes and the sessions students booked.',
+    'Timetable: open a class to start it online or take the register.',
+    'Personal sessions: admit a session to confirm it, or say why you cannot take it.',
+    'Prepare lessons, tests and marks on the LearnHub website. The lesson templates are in its user manual.',
+  ],
+};
+
 const PUSH = { on: 'Notifications are on.', refused: 'Allow notifications for LearnHub in your phone settings.', unavailable: 'Notifications are not set up in this version of the app. You still receive emails.' };
 
 export default function Account() {
@@ -47,6 +66,10 @@ export default function Account() {
     <Screen>
       <Card title="About you"><Facts items={[['Name', me.fullName], ['Email', me.email], ['Phone', me.phone ?? 'Not given'], ['School', me.school?.name], ...(me.role === 'STUDENT' ? [['Student ID', me.student?.registrationNumber ?? 'Not given yet'] as [string, string]] : [])]} /><T kind="soft">To correct your name or phone, write to your school.</T></Card>
       {me.role === 'STUDENT' && <Photo />}
+      <Card title="User manual">
+        {(MANUAL[me.role] ?? []).map((line, i) => <T key={i}>{i + 1}. {line}</T>)}
+        <Button quiet label="Open the full manual" onPress={() => Linking.openURL(`${SERVER}/portal/help`)} />
+      </Card>
       <Card title="Notifications"><T>Get class reminders and results on this phone.</T><Button label="Turn on notifications" onPress={async () => setPush(PUSH[await enablePush()])} />{push !== '' && <Note>{push}</Note>}</Card>
       <Card title="Change password">
         <Field label="Password now" secureTextEntry autoComplete="current-password" value={current} onChangeText={setCurrent} />

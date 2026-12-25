@@ -32,7 +32,7 @@ function Home() {
         if (d.student.status !== 'ACTIVE') return <Note kind="wait">{`Your learning account is ${word(d.student.status).toLowerCase()}. Contact your school to find out more.`}</Note>;
         return (
           <>
-            <Welcome code={d.student.code} title={d.student.combination} facts={[['Student ID', d.student.registrationNumber], ['Class', d.student.class ?? 'Coming soon']]} />
+            <Welcome code={d.student.code} title={d.student.only ? `${d.progress.map((p: any) => p.name).join(', ')} only` : d.student.combination} facts={[['Student ID', d.student.registrationNumber], ['Class', d.student.class ?? 'Coming soon']]} />
             {me.hasPhoto === false && <Note kind="wait"><T color={c.wait}>Add your photo, so your registration form is complete.</T><Button label="Add my photo" onPress={() => router.push('/account')} /></Note>}
             {d.account.overdueAmount > 0 && <Note kind="bad"><T color={c.bad}>{money(d.account.overdueAmount)} is overdue.</T><Button label="Pay my fees" onPress={() => router.push('/fees')} /></Note>}
             <Card title="Your video lessons">

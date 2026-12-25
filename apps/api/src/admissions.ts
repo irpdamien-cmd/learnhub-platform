@@ -72,6 +72,8 @@ const draft = z.object({
   schoolId: uuid.optional(), combinationId: uuid.optional(),
   programme: z.enum(['DAY', 'ONLINE', 'WEEKEND', 'EVENING', 'HOME_OUTREACH']).optional(),
   noticeAccepted: z.boolean().optional(),
+  /** Some subjects of the course only, for example to repeat one. Empty means all. */
+  subjectIds: z.array(uuid).max(20).optional(),
   // Drafts may be incomplete. Full checks run when the student submits.
   personal: z.record(z.string(), z.unknown()).optional(),
   guardian: z.record(z.string(), z.unknown()).optional(),
@@ -120,10 +122,18 @@ export class MyApplicationController {
       if (type && !COURSE_KINDS[type].includes(combination.kind)) throw new BadRequestException('This course is for another kind of student. Check your answer to "Who is joining?"');
       // The notice must be read again if the course changes.
       if (input.combinationId !== app.combinationId && input.noticeAccepted === undefined) change.noticeAccepted = false;
+      if (input.combinationId !== app.combinationId && input.subjectIds === undefined) change.subjectIds = [];
     } else if (type && app.combination && !COURSE_KINDS[type].includes(app.combination.kind)) {
       // A new answer to "who is joining" takes away a course that does not fit it.
       change.combinationId = null;
       change.noticeAccepted = false;
+      change.subjectIds = [];
+    }
+    if (input.subjectIds?.length) {
+      const course = input.combinationId ?? app.combinationId;
+      const inCourse = course ? await this.db.combinationSubject.count({ where: { combinationId: course, subjectId: { in: input.subjectIds } } }) : 0;
+      if (inCourse !== new Set(input.subjectIds).size) throw new BadRequestException('Choose subjects of your course');
+      change.subjectIds = [...new Set(input.subjectIds)];
     }
     if (input.schoolId && !(await this.db.school.findFirst({ where: { id: input.schoolId, active: true } }))) throw new BadRequestException('Choose a school from the list');
     await this.db.application.update({
@@ -313,7 +323,7 @@ export class ApplicationsController {
     if (!check.eligible && !input.overrideReason) throw new BadRequestException({ message: 'Some checks did not pass. Give a reason to approve anyway.', problems: check.problems });
     return this.db.$transaction(async (tx) => {
       await this.move(tx, me, app.id, 'APPROVED', input.overrideReason ?? null);
-      const student = await tx.student.create({ data: { userId: app.user.id, learnerType: app.learnerType ?? 'PRIVATE_CANDIDATE', schoolId: app.schoolId!, combinationId: app.combinationId! } });
+      const student = await tx.student.create({ data: { userId: app.user.id, learnerType: app.learnerType ?? 'PRIVATE_CANDIDATE', schoolId: app.schoolId!, combinationId: app.combinationId!, subjectIds: app.subjectIds } });
       const term = await this.finance.currentTerm(tx);
       await this.finance.billTerm(tx, student.id, term.id, me.id);
       const initial = await this.finance.initialPayment(tx, student.id);

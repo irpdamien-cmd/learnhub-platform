@@ -71,6 +71,8 @@ model User {
   mfaLastStep   Int? /// stops a code being used twice
   photoKey      String?
   photoMime     String?
+  /// Set when an administrator gives a first password: the person chooses their own at the first sign-in.
+  mustChangePassword Boolean @default(false)
   failedLogins  Int        @default(0)
   lockedUntil   DateTime?  @db.Timestamptz
   lastLoginAt   DateTime?  @db.Timestamptz
@@ -320,6 +322,8 @@ model Application {
   guardian      Json              @default("{}")
   academic      Json              @default("{}")
   noticeAccepted Boolean          @default(false)
+  /// Subjects chosen from the course. Empty means all of them.
+  subjectIds    String[]          @default([]) @db.Uuid
   decisionNote  String?
   decidedById   String?           @db.Uuid
   submittedAt   DateTime?         @db.Timestamptz
@@ -397,6 +401,8 @@ model Student {
   registrationNumber String?       @unique
   status             StudentStatus @default(AWAITING_PAYMENT)
   registeredAt       DateTime?     @db.Timestamptz
+  /// Subjects of the course this student takes, for example to repeat one. Empty means all of them.
+  subjectIds         String[]      @default([]) @db.Uuid
   createdAt          DateTime      @default(now()) @db.Timestamptz
   user               User          @relation(fields: [userId], references: [id])
   school             School        @relation(fields: [schoolId], references: [id])

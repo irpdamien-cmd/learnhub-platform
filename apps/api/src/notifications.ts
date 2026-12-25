@@ -22,6 +22,7 @@ export const TEMPLATES: Record<string, { subject: string; body: string }> = {
   'payment.verified': { subject: 'Payment confirmed: {amount} RWF', body: 'Dear {name},\n\nWe have confirmed your payment of {amount} RWF. Receipt: {receipt}. Remaining balance: {balance} RWF.' },
   'payment.rejected': { subject: 'Payment not confirmed', body: 'Dear {name},\n\nWe could not confirm the payment with reference {reference}.\n\nReason: {note}' },
   'payment.due': { subject: 'Payment due on {due}', body: 'Dear {name},\n\n{amount} RWF is due on {due} ({label}).' },
+  'payment.list': { subject: 'Payments to follow up, {date}', body: 'Dear {name},\n\n{overdue} students are late with a payment and {soon} must pay within 3 days.\n\n{list}\n\nOpen Student accounts in LearnHub to see each account. Every line shows the student ID that students use as payment reference.' },
   'payment.overdue': { subject: 'Payment overdue', body: 'Dear {name},\n\n{amount} RWF was due on {due} and has not been confirmed. Please pay or contact the accounts office.' },
   'content.reviewed': { subject: '{title}: {decision}', body: 'Dear {name},\n\nYour material "{title}" was {decision}.\n{note}' },
   'content.submitted': { subject: 'Material waiting for approval', body: 'Dear {name},\n\n{author} submitted "{title}" for approval.' },

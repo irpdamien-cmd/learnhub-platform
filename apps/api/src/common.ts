@@ -110,6 +110,11 @@ export function checkLink(subject: string, expires: number, signature: string): 
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
+/** The subjects a student takes: the chosen ones, or every subject of the course. */
+export function takes(student: { subjectIds: string[] }): { subjectId?: { in: string[] } } {
+  return student.subjectIds.length ? { subjectId: { in: student.subjectIds } } : {};
+}
+
 // ── Audit ──
 
 export async function audit(

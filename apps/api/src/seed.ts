@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import ffmpegPath from 'ffmpeg-static';
 import { execFileSync } from 'node:child_process';
 import PDFDocument from 'pdfkit';
+import { createAccounts } from './accounts.js';
 import { hashPassword } from './auth.js';
 import { FEES, loadCatalogue } from './catalogue-data.js';
 import { addDays, Db, kigaliTime, kigaliToday, sha256 } from './common.js';
@@ -24,6 +25,7 @@ import { Storage } from './storage.js';
  *   node dist/seed.js admin EMAIL "NAME"  the first Main Administrator, who then uses "Forgot password"
  *   node dist/seed.js demo [PASSWORD]     invented people and records, refused in production
  *   node dist/seed.js remove-demo         removes the invented students and their records; real students stay
+ *   node dist/seed.js accounts FILE       real accounts with first passwords, from a file kept off GitHub (see accounts.ts)
  */
 const db = new Db();
 const [mode, arg1, arg2] = process.argv.slice(2);
@@ -32,6 +34,10 @@ try {
   console.log('Catalogue is loaded');
   if (mode === 'admin') await firstAdmin(arg1, arg2);
   if (mode === 'demo') await demo(arg1);
+  if (mode === 'accounts') {
+    if (!arg1) throw new Error('Give the path of the accounts file');
+    await createAccounts(db, arg1);
+  }
   if (mode === 'remove-demo') {
     const r = await new DemoData(db, new Storage()).removeStudents(null);
     console.log(`Removed ${r.students} demo students, ${r.records} records and ${r.files} files`);

@@ -64,6 +64,18 @@ npm run seed remove-demo
 
 This removes those students with their applications, papers, payments, tests, attendance, personal sessions and files. Real students, staff, lessons and the change history stay, and the change history records the removal. Payment lines of real students can still never be deleted. The demo staff accounts stay; block them under **Staff accounts** when they are no longer needed.
 
+### Creating the real accounts
+
+Real people and their first passwords are kept in a file that never goes to GitHub, such as `.data/accounts.json` (the `.data` folder is ignored by git). The file lists new schools, staff with their role, school, email and first password, the subjects a teacher teaches, and, on a test computer only, test students. See `apps/api/src/accounts.ts` for the format. Then:
+
+```powershell
+npm run seed accounts .data/accounts.json
+```
+
+People who already have an account are left as they are, so the command can be run again, for example after classes are added so that teachers are given them. Each new person must choose their own password at the first sign-in, and staff other than teachers also set up a sign-in code. The Main Administrator can later change anyone's email under **Staff accounts**. Test students use the `@demo.learnhub.test` domain, so **Remove demo students** deletes them; they are refused in production.
+
+Every portal page has a **User manual** for the person's role. Teachers find the PowerPoint and Word lesson templates on their Home page and in the manual; the files are in `apps/web/public/templates`.
+
 ## Guides
 
 - [Requirements and catalogue](docs/01-requirements-and-catalogue.md)

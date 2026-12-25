@@ -379,6 +379,20 @@ describe('teaching', () => {
     ok(await a.patch(`/content/${m.body.id}`, { archived: true }));
   });
 
+  test('a student who takes only some subjects sees only their lessons', async () => {
+    const maths = (await db.material.findMany({ where: { subjectId: w.subjects.MATH001, publishedId: { not: null }, archived: false }, select: { id: true } })).map((x) => x.id);
+    assert.ok(maths.length > 0);
+    const seen = async () => ((await pupil.me.get('/library')).body as any[]).map((x) => x.id);
+    assert.ok((await seen()).some((id) => maths.includes(id)));
+    ok(await w.as.head.patch(`/students/${pupil.studentId}`, { subjectIds: [w.subjects.GEO005] }), 400);
+    ok(await w.as.pHead.patch(`/students/${pupil.studentId}`, { subjectIds: [w.subjects.CHEM002] }), 404);
+    ok(await w.as.head.patch(`/students/${pupil.studentId}`, { subjectIds: [w.subjects.CHEM002] }));
+    assert.ok(!(await seen()).some((id) => maths.includes(id)));
+    ok(await pupil.me.get(`/library/${maths[0]}/file`), 404);
+    ok(await w.as.head.patch(`/students/${pupil.studentId}`, { subjectIds: [] }));
+    assert.ok((await seen()).some((id) => maths.includes(id)));
+  });
+
   test('a student of another combination does not see the material', async () => {
     const meg = await db.combination.findUniqueOrThrow({ where: { code: 'HEL' } });
     await db.student.update({ where: { id: outsider.studentId }, data: { combinationId: meg.id } });
@@ -813,6 +827,45 @@ describe('photos, agreements, documents, weekly reports, certificates and monthl
     ok(await w.as.teacher.put(`/office-classes/${first}/register`, { marks: [{ studentId: s.studentId, status: 'PRESENT' }] }));
     assert.equal((await s.me.get('/office-classes')).body.find((c: any) => c.id === first).mine, 'PRESENT');
     ok(await w.as.head.post(`/office-classes/${mine[1].id}/cancel`, { note: 'Holiday' }));
+  });
+});
+
+describe('first passwords and accounts', () => {
+  test('a person given a first password must choose their own before anything else', async () => {
+    const u = await db.user.create({ data: { email: 'first@example.test', fullName: 'First Password', role: 'TEACHER', schoolId: w.own.id, status: 'ACTIVE', passwordHash: w.passwordHash, mustChangePassword: true } });
+    const c = await new Client(app).login(u.email);
+    const r = await c.get('/dashboard');
+    ok(r, 403);
+    assert.equal(r.body.code, 'PASSWORD_CHANGE');
+    assert.equal((await c.get('/auth/me')).body.mustChangePassword, true);
+    ok(await c.post('/auth/password', { current: 'wrong-password-1', password: 'Fresh-pass-2027' }), 403);
+    ok(await c.post('/auth/password', { current: PASSWORD, password: PASSWORD }), 400);
+    ok(await c.post('/auth/password', { current: PASSWORD, password: 'Fresh-pass-2027' }));
+    ok(await c.get('/dashboard'));
+    assert.equal((await c.get('/auth/me')).body.mustChangePassword, false);
+  });
+
+  test('the Main Administrator changes a staff email, and nobody else can', async () => {
+    const u = await db.user.findUniqueOrThrow({ where: { email: 'first@example.test' } });
+    ok(await w.as.head.patch(`/admin/users/${u.id}`, { email: 'first.new@example.test' }), 403);
+    ok(await w.as.admin.patch(`/admin/users/${u.id}`, { email: w.users.teacher.email }), 409);
+    ok(await w.as.admin.patch(`/admin/users/${u.id}`, { email: 'First.New@Example.test' }));
+    await new Client(app).login('first.new@example.test', 'Fresh-pass-2027');
+    assert.ok(await db.auditLog.findFirst({ where: { action: 'user.changed', entityId: u.id } }));
+  });
+
+  test('accountants get one daily list of late and soon-due payments with student IDs', async () => {
+    const { Worker } = await import('../dist/worker.js');
+    const worker = app.get(Worker);
+    await worker.paymentReminders();
+    await worker.paymentReminders();
+    const told = await db.notification.findMany({ where: { template: { in: ['payment.due', 'payment.overdue'] } }, select: { userId: true } });
+    const lists = await db.notification.findMany({ where: { template: 'payment.list' } });
+    if (told.length === 0) { assert.equal(lists.length, 0); return; }
+    const accountants = await db.user.count({ where: { role: 'ACCOUNTANT', status: 'ACTIVE' } });
+    assert.equal(lists.length, accountants);
+    const one = await db.student.findFirstOrThrow({ where: { userId: told[0]!.userId } });
+    if (one.registrationNumber) assert.ok(lists[0]!.body.includes(one.registrationNumber));
   });
 });
 

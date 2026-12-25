@@ -19,7 +19,7 @@ export class PublicController {
   async site() {
     const [settings, combinations, schools, fees] = await Promise.all([
       this.settings.all([...PUBLIC_SETTINGS]),
-      this.db.combination.findMany({ where: { open: true }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true, kind: true, months: true, notice: true, subjects: { orderBy: { subject: { code: 'asc' } }, select: { subject: { select: { name: true } } } } } }),
+      this.db.combination.findMany({ where: { open: true }, orderBy: [{ kind: 'asc' }, { code: 'asc' }], select: { id: true, code: true, name: true, kind: true, months: true, notice: true, subjects: { orderBy: { subject: { code: 'asc' } }, select: { subject: { select: { id: true, name: true } } } } } }),
       this.db.school.findMany({ where: { active: true }, orderBy: [{ kind: 'asc' }, { name: 'asc' }], select: { id: true, name: true, kind: true, district: true } }),
       this.db.feeItem.findMany({ where: { active: true, year: { current: true } }, orderBy: { createdAt: 'asc' }, select: { schoolKind: true, learnerType: true, combinationId: true, code: true, label: true, amount: true, frequency: true } }),
     ]);
@@ -112,20 +112,21 @@ export class AdminController {
 
   @Need('users.manage') @Patch('users/:id')
   async editUser(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
-    const input = parse(z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']).optional(), role: z.enum(STAFF).optional(), schoolId: uuid.optional(), resetMfa: z.literal(true).optional() }).strict(), body);
+    const input = parse(z.object({ status: z.enum(['ACTIVE', 'SUSPENDED', 'DEACTIVATED']).optional(), role: z.enum(STAFF).optional(), schoolId: uuid.optional(), resetMfa: z.literal(true).optional(), email: z.email('Enter a valid email address').max(200).transform((e) => e.toLowerCase()).optional() }).strict(), body);
     const user = await this.db.user.findUnique({ where: { id: parse(uuid, id) } });
     if (!user) throw new NotFoundException();
     if (user.id === me.id) throw new ForbiddenException('You cannot change your own access');
     if (user.status === 'PENDING_EMAIL' && input.status === 'ACTIVE') throw new ConflictException('This person has not confirmed their email yet');
     if ((user.role === 'STUDENT' || user.role === 'MAIN_ADMIN') && (input.role || input.schoolId)) throw new BadRequestException('The role or school of this account cannot be changed here');
+    if (input.email && input.email !== user.email && (await this.db.user.findUnique({ where: { email: input.email } }))) throw new ConflictException({ message: 'Another account already uses this email', fields: { email: 'Another account already uses this email' } });
     return this.db.$transaction(async (tx) => {
       await tx.user.update({
         where: { id: user.id },
-        data: { ...(input.status ? { status: input.status } : {}), ...(input.role ? { role: input.role } : {}), ...(input.schoolId ? { schoolId: input.schoolId } : {}), ...(input.resetMfa ? { mfaEnabled: false, mfaSecret: null, mfaLastStep: null } : {}) },
+        data: { ...(input.status ? { status: input.status } : {}), ...(input.role ? { role: input.role } : {}), ...(input.schoolId ? { schoolId: input.schoolId } : {}), ...(input.resetMfa ? { mfaEnabled: false, mfaSecret: null, mfaLastStep: null } : {}), ...(input.email ? { email: input.email } : {}) },
       });
       // Any change to access signs the person out everywhere.
       await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
-      await audit(tx, me, 'user.changed', 'User', user.id, { from: { status: user.status, role: user.role, schoolId: user.schoolId }, to: JSON.parse(JSON.stringify(input)) });
+      await audit(tx, me, 'user.changed', 'User', user.id, { from: { status: user.status, role: user.role, schoolId: user.schoolId, ...(input.email ? { email: user.email } : {}) }, to: JSON.parse(JSON.stringify(input)) });
       return { ok: true };
     });
   }
@@ -326,7 +327,7 @@ export class StudentsController {
       },
       orderBy: { user: { fullName: 'asc' } }, take: 300,
       select: {
-        id: true, registrationNumber: true, status: true, learnerType: true, school: { select: { name: true } }, combination: { select: { id: true, code: true } }, class: { select: { id: true, name: true } },
+        id: true, registrationNumber: true, status: true, learnerType: true, subjectIds: true, school: { select: { name: true } }, combination: { select: { id: true, code: true, subjects: { select: { subject: { select: { id: true, name: true } } } } } }, class: { select: { id: true, name: true } },
         user: { select: { fullName: true, photoKey: true, application: { select: { _count: { select: { documents: { where: { type: 'PASSPORT_PHOTO', status: { not: 'REJECTED' }, mime: { in: ['image/png', 'image/jpeg'] } } } } } } } } },
       },
     });
@@ -335,7 +336,7 @@ export class StudentsController {
 
   @Need('students.manage') @Patch(':id')
   async edit(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
-    const input = parse(z.object({ classId: uuid.nullable().optional(), status: z.enum(['ACTIVE', 'SUSPENDED', 'COMPLETED', 'WITHDRAWN']).optional() }).strict(), body);
+    const input = parse(z.object({ classId: uuid.nullable().optional(), status: z.enum(['ACTIVE', 'SUSPENDED', 'COMPLETED', 'WITHDRAWN']).optional(), subjectIds: z.array(uuid).max(20).optional() }).strict(), body);
     const student = await this.db.student.findFirst({ where: { id: parse(uuid, id), ...inSchool(me) } });
     if (!student) throw new NotFoundException('Student not found');
     if (input.status && !student.registrationNumber) throw new ConflictException('This student is not registered yet');
@@ -346,8 +347,11 @@ export class StudentsController {
         if (!group) throw new BadRequestException('Choose a class for the same school and combination');
         if (student.classId !== group.id && group._count.students >= group.capacity) throw new ConflictException('This class is full');
       }
-      await audit(tx, me, 'student.changed', 'Student', student.id, { from: { classId: student.classId, status: student.status }, to: JSON.parse(JSON.stringify(input)) });
-      return tx.student.update({ where: { id: student.id }, data: { ...(input.status ? { status: input.status } : {}), ...(input.classId !== undefined ? { classId: input.classId } : {}) } });
+      if (input.subjectIds?.length && (await tx.combinationSubject.count({ where: { combinationId: student.combinationId, subjectId: { in: input.subjectIds } } })) !== new Set(input.subjectIds).size) {
+        throw new BadRequestException('Choose subjects of this student’s course');
+      }
+      await audit(tx, me, 'student.changed', 'Student', student.id, { from: { classId: student.classId, status: student.status, subjectIds: student.subjectIds }, to: JSON.parse(JSON.stringify(input)) });
+      return tx.student.update({ where: { id: student.id }, data: { ...(input.status ? { status: input.status } : {}), ...(input.classId !== undefined ? { classId: input.classId } : {}), ...(input.subjectIds ? { subjectIds: [...new Set(input.subjectIds)] } : {}) } });
     });
   }
 

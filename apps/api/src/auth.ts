@@ -1,6 +1,7 @@
 import {
   Body, CanActivate, ConflictException, Controller, createParamDecorator, Delete, type ExecutionContext, ForbiddenException,
   Get, HttpCode, HttpException, Injectable, NotFoundException, Param, Post, Req, Res, SetMetadata, UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -62,6 +63,9 @@ export const Public = () => SetMetadata(PUBLIC, true);
 /** The user must hold at least one of these. */
 export const Need = (...permissions: Permission[]) => SetMetadata(NEED, permissions);
 const BeforeMfa = () => SetMetadata(BEFORE_MFA, true);
+const FIRST_PASSWORD = 'first-password';
+/** Open while a first password is still to be replaced. */
+const BeforeNewPassword = () => SetMetadata(FIRST_PASSWORD, true);
 export const Me = createParamDecorator((_: unknown, ctx: ExecutionContext) => ctx.switchToHttp().getRequest<AuthedRequest>().user);
 
 const COOKIE = isProduction ? '__Host-lh_session' : 'lh_session';
@@ -106,6 +110,10 @@ export class AuthGuard implements CanActivate {
     if (!session.mfaPassed && !meta<boolean>(BEFORE_MFA)) {
       const needed = user.mfaEnabled || (privileged && (await this.settings.get('security.require_mfa')));
       if (needed) throw new ForbiddenException({ message: 'A sign-in code is required', code: user.mfaEnabled ? 'MFA_REQUIRED' : 'MFA_SETUP' });
+    }
+
+    if (user.mustChangePassword && !meta<boolean>(BEFORE_MFA) && !meta<boolean>(FIRST_PASSWORD)) {
+      throw new ForbiddenException({ message: 'Choose your own password first', code: 'PASSWORD_CHANGE' });
     }
 
     req.user = {
@@ -255,7 +263,7 @@ export class AuthController {
     const user = await this.db.user.findUniqueOrThrow({
       where: { id: me.id },
       select: {
-        id: true, email: true, fullName: true, phone: true, role: true, mfaEnabled: true,
+        id: true, email: true, fullName: true, phone: true, role: true, mfaEnabled: true, mustChangePassword: true,
         school: { select: { id: true, name: true, kind: true } },
         student: { select: { id: true, status: true, registrationNumber: true, school: { select: { id: true, name: true, kind: true } } } },
         application: { select: { id: true, status: true } }, photoKey: true, _count: { select: { sharedDocs: { where: { document: { archived: false } } } } },
@@ -345,22 +353,23 @@ export class AuthController {
     const passwordHash = await hashPassword(input.password);
     await this.db.$transaction(async (tx) => {
       const userId = await this.auth.redeemToken(tx, input.token, 'RESET_PASSWORD');
-      await tx.user.update({ where: { id: userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null } });
+      await tx.user.update({ where: { id: userId }, data: { passwordHash, failedLogins: 0, lockedUntil: null, mustChangePassword: false } });
       await tx.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
       await audit(tx, null, 'auth.password_reset', 'User', userId, {}, req.ip);
     });
     return { message: 'Your password is changed. Please sign in.' };
   }
 
-  @Post('password') @HttpCode(200)
+  @BeforeNewPassword() @Post('password') @HttpCode(200)
   async changePassword(@Me() me: CurrentUser, @Body() body: unknown, @Req() req: FastifyRequest) {
     await limit(this.db, `password:${me.id}`, 10, 900);
     const input = parse(z.object({ current: z.string().max(128), password: passwordRule }), body);
     const user = await this.db.user.findUniqueOrThrow({ where: { id: me.id } });
     if (!(await verifyPassword(input.current, user.passwordHash))) throw new ForbiddenException('Your current password is not correct');
+    if (input.current === input.password) throw new BadRequestException('Choose a password that is different from the first one');
     const passwordHash = await hashPassword(input.password);
     await this.db.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: me.id }, data: { passwordHash } });
+      await tx.user.update({ where: { id: me.id }, data: { passwordHash, mustChangePassword: false } });
       await tx.session.updateMany({ where: { userId: me.id, revokedAt: null, id: { not: me.sessionId } }, data: { revokedAt: new Date() } });
       await audit(tx, me, 'auth.password_changed', 'User', me.id, {}, req.ip);
     });

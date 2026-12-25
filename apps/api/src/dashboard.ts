@@ -2,7 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Me, Need, Public } from './auth.js';
-import { addDays, type CurrentUser, Db, inSchool, kigaliTime, kigaliToday } from './common.js';
+import { addDays, type CurrentUser, Db, inSchool, kigaliTime, kigaliToday, takes } from './common.js';
 import { config, ROOT } from './config.js';
 import { libraryFilter } from './content.js';
 import { Finance } from './finance.js';
@@ -32,8 +32,8 @@ export class DashboardController {
     const library = await libraryFilter(this.db, student.id);
     const sessions = await this.db.personalSession.findMany({ where: { studentId: student.id, status: { in: ['REQUESTED', 'ADMITTED'] }, endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, take: 3, select: { id: true, startsAt: true, status: true, subject: { select: { name: true } } } });
     const [lessons, assessments, materials, finished, marks, results] = await Promise.all([
-      this.db.lesson.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', status: 'SCHEDULED', endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, take: 5, select: { id: true, startsAt: true, endsAt: true, online: true, subject: { select: { name: true } } } }),
-      this.db.assessment.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', published: true, closesAt: { gt: now }, attempts: { none: { studentId: student.id, status: { not: 'IN_PROGRESS' } } } }, orderBy: { closesAt: 'asc' }, take: 5, select: { id: true, title: true, opensAt: true, closesAt: true, subject: { select: { name: true } } } }),
+      this.db.lesson.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', ...takes(student), status: 'SCHEDULED', endsAt: { gt: now } }, orderBy: { startsAt: 'asc' }, take: 5, select: { id: true, startsAt: true, endsAt: true, online: true, subject: { select: { name: true } } } }),
+      this.db.assessment.findMany({ where: { classId: student.classId ?? '00000000-0000-0000-0000-000000000000', ...takes(student), published: true, closesAt: { gt: now }, attempts: { none: { studentId: student.id, status: { not: 'IN_PROGRESS' } } } }, orderBy: { closesAt: 'asc' }, take: 5, select: { id: true, title: true, opensAt: true, closesAt: true, subject: { select: { name: true } } } }),
       this.db.material.groupBy({ by: ['subjectId'], where: library, _count: true }),
       this.db.lessonProgress.findMany({ where: { studentId: student.id, completedAt: { not: null }, material: library }, select: { material: { select: { subjectId: true } } } }),
       this.db.attendance.groupBy({ by: ['status'], where: { studentId: student.id }, _count: true }),
@@ -43,10 +43,10 @@ export class DashboardController {
       }),
     ]);
     return {
-      student: { status: student.status, registrationNumber: student.registrationNumber, class: student.class?.name ?? null, combination: student.combination.name, code: student.combination.code },
+      student: { status: student.status, registrationNumber: student.registrationNumber, class: student.class?.name ?? null, combination: student.combination.name, code: student.combination.code, only: student.subjectIds.length > 0 },
       account, lessons, sessions, assessments, results,
       attendance: Object.fromEntries(marks.map((m) => [m.status, m._count])),
-      progress: student.combination.subjects.map(({ subject }) => ({ ...subject, total: materials.find((m) => m.subjectId === subject.id)?._count ?? 0, done: finished.filter((f) => f.material.subjectId === subject.id).length })),
+      progress: student.combination.subjects.filter(({ subject }) => !student.subjectIds.length || student.subjectIds.includes(subject.id)).map(({ subject }) => ({ ...subject, total: materials.find((m) => m.subjectId === subject.id)?._count ?? 0, done: finished.filter((f) => f.material.subjectId === subject.id).length })),
     };
   }
 

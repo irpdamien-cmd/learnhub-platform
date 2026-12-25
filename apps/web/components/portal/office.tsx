@@ -78,7 +78,7 @@ export function Students() {
     <Page title="Students" actions={<Search label="Name or number" onSearch={setText} />}>
       <Tabs label="Show" value={only} onChange={setOnly} items={[['', 'All students'], ['1', 'Without a class']]} />
       <Panel><Load q={q}>{(rows) => <Table caption="Students" head={['Name', 'Number', 'Kind', 'School', 'Course', 'Class', 'Status', '']} empty="No student found." rows={rows.map((s) => [
-        s.user.fullName, s.registrationNumber ?? 'Not issued', learner(s.learnerType), s.school.name, s.combination.code, s.class?.name ?? 'None', <Tag key="t" is={s.status} />,
+        s.user.fullName, s.registrationNumber ?? 'Not issued', learner(s.learnerType), s.school.name, s.subjectIds.length ? `${s.combination.code}, only ${s.combination.subjects.filter((x: any) => s.subjectIds.includes(x.subject.id)).map((x: any) => x.subject.name).join(', ')}` : s.combination.code, s.class?.name ?? 'None', <Tag key="t" is={s.status} />,
         <div key="a" className="row min-w-52">
           {can('students.records') && <Pop kind="quiet" label="Papers" title={`Papers of ${s.user.fullName}`}>{() => <Papers s={s} />}</Pop>}
           {can('finance.view') && <Link href={`/portal/accounts/${s.id}`}>Account</Link>}
@@ -88,12 +88,32 @@ export function Students() {
               { name: 'status', label: 'Status', type: 'select', options: ['ACTIVE', 'SUSPENDED', 'COMPLETED', 'WITHDRAWN'].map((x) => [x, word(x)]) },
             ]} run={async (v) => { await api('PATCH', `/students/${s.id}`, { classId: v.classId ?? null, status: v.status }); await q.reload(); close(); }} />
           )}</Pop>}
+          {can('students.manage') && s.combination.subjects.length > 1 && <Pop kind="quiet" label="Subjects" title={`Subjects of ${s.user.fullName}`}>{(close) => <StudentSubjects s={s} done={async () => { await q.reload(); close(); }} />}</Pop>}
           {can('students.correct_number') && s.registrationNumber && <Pop kind="quiet" label="Correct number" title={`Correct the number of ${s.user.fullName}`}>{(close) => (
             <Form button="Correct number" initial={{ registrationNumber: s.registrationNumber }} fields={[{ name: 'registrationNumber', label: 'Registration number' }, { name: 'reason', label: 'Reason', type: 'textarea' }]} run={async (v) => { await api('POST', `/students/${s.id}/registration-number`, v); await q.reload(); close(); }} />
           )}</Pop>}
         </div>,
       ])} />}</Load></Panel>
     </Page>
+  );
+}
+
+/** Choose the subjects a student takes. None ticked means the whole course. */
+function StudentSubjects({ s, done }: { s: any; done: () => Promise<void> }) {
+  const [error, setError] = useState('');
+  return (
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault();
+      const picked = new FormData(e.currentTarget).getAll('subject').map(String);
+      try { await api('PATCH', `/students/${s.id}`, { subjectIds: picked.length === s.combination.subjects.length ? [] : picked }); await done(); } catch (err) { setError((err as Error).message); }
+    }}>
+      {error && <p className="note bad wide" role="alert">{error}</p>}
+      <fieldset className="field wide"><legend>Subjects this student takes</legend>
+        {s.combination.subjects.map((x: any) => <label key={x.subject.id} className="flex items-center gap-2"><input type="checkbox" name="subject" value={x.subject.id} defaultChecked={!s.subjectIds.length || s.subjectIds.includes(x.subject.id)} />{x.subject.name}</label>)}
+        <p className="soft">Tick every subject for the whole course. The student sees lessons, tests and the timetable of the ticked subjects only.</p>
+      </fieldset>
+      <div className="wide"><button className="btn">Save subjects</button></div>
+    </form>
   );
 }
 

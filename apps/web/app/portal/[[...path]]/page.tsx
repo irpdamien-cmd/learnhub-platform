@@ -2,6 +2,7 @@
 import { useParams } from 'next/navigation';
 import * as admin from '@/components/portal/admin';
 import { Exam } from '@/components/portal/exam';
+import { Manual } from '@/components/portal/manual';
 import * as home from '@/components/portal/home';
 import * as office from '@/components/portal/office';
 import * as records from '@/components/portal/records';
@@ -12,7 +13,7 @@ import * as teaching from '@/components/portal/teaching';
 import { Page } from '@/components/ui';
 
 const PAGES: Record<string, React.ComponentType> = {
-  '': home.Home, messages: home.Messages, account: home.Account,
+  '': home.Home, messages: home.Messages, account: home.Account, help: Manual,
   application: student.Application, library: student.Library, tests: student.Tests, fees: student.Fees, 'my-reports': student.MyReports,
   applications: office.Applications, students: office.Students, payments: office.Payments, accounts: office.Accounts, finance: office.FinanceOverview, corrections: office.Corrections, enquiries: office.Enquiries,
   materials: teaching.Materials, questions: teaching.Questions, assessments: teaching.AssessmentList, 'assessments/new': teaching.NewAssessment, 'exam-reviews': teaching.ExamReviews,

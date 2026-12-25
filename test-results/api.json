@@ -1,7 +1,7 @@
 {
  "area": "Backend workflows and permissions",
- "ranAt": "2026-12-22T13:02:52.715Z",
- "passed": 52,
+ "ranAt": "2026-12-25T15:50:58.467Z",
+ "passed": 56,
  "failed": 0,
  "cases": [
   {
@@ -113,6 +113,10 @@
    "ok": true
   },
   {
+   "name": "a student who takes only some subjects sees only their lessons",
+   "ok": true
+  },
+  {
    "name": "a student of another combination does not see the material",
    "ok": true
   },
@@ -194,6 +198,18 @@
   },
   {
    "name": "monthly classes keep their weekday, and attendance is taken on the day",
+   "ok": true
+  },
+  {
+   "name": "a person given a first password must choose their own before anything else",
+   "ok": true
+  },
+  {
+   "name": "the Main Administrator changes a staff email, and nobody else can",
+   "ok": true
+  },
+  {
+   "name": "accountants get one daily list of late and soon-due payments with student IDs",
    "ok": true
   },
   {

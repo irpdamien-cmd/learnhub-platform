@@ -48,6 +48,20 @@ export function Application() {
   return <Page title="My application"><Load q={q}>{(app) => <Load q={site}>{(s) => <ApplicationBody app={app} site={s} reload={q.reload} />}</Load>}</Load></Page>;
 }
 
+/** A student may take the whole course or only some of its subjects, for example to repeat one. */
+function SubjectChoice({ subjects, chosen }: { subjects: { id: string; name: string }[]; chosen: string[] }) {
+  const [some, setSome] = useState(chosen.length > 0);
+  return (
+    <fieldset className="field wide">
+      <legend>Subjects</legend>
+      <label className="flex items-center gap-2"><input type="radio" name="some" value="" checked={!some} onChange={() => setSome(false)} />All subjects of the course</label>
+      <label className="flex items-center gap-2"><input type="radio" name="some" value="1" checked={some} onChange={() => setSome(true)} />Only some subjects, for example to repeat one</label>
+      {some && <div className="grid gap-1 pl-6">{subjects.map((s) => <label key={s.id} className="flex items-center gap-2"><input type="checkbox" name="subject" value={s.id} defaultChecked={chosen.includes(s.id)} />{s.name}</label>)}</div>}
+      {some && <p className="soft">Your lessons, tests and timetable will show only these subjects. The school will tell you the fees for your choice.</p>}
+    </fieldset>
+  );
+}
+
 function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: () => Promise<void> }) {
   const { reload: reloadMe } = useMe();
   const [step, setStep] = useState(app.status === 'DOCUMENTS_REQUESTED' ? 'documents' : 'course');
@@ -80,7 +94,9 @@ function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: (
             e.preventDefault();
             const d = new FormData(e.currentTarget);
             try {
-              await api('PATCH', '/application', { learnerType: type, schoolId: d.get('schoolId'), programme: d.get('programme'), combinationId: courseId, noticeAccepted: d.get('notice') !== null });
+              const picked = d.getAll('subject').map(String);
+              const all = (course?.subjects ?? []).length;
+              await api('PATCH', '/application', { learnerType: type, schoolId: d.get('schoolId'), programme: d.get('programme'), combinationId: courseId, noticeAccepted: d.get('notice') !== null, subjectIds: d.get('some') && picked.length && picked.length < all ? picked : [] });
               sessionStorage.removeItem('course');
               await reload();
               setStep('personal');
@@ -90,6 +106,7 @@ function ApplicationBody({ app, site, reload }: { app: any; site: any; reload: (
             <div className="field"><label htmlFor="sch">School</label><select id="sch" name="schoolId" required defaultValue={app.schoolId ?? site.schools[0]?.id}>{site.schools.map((s: any) => <option key={s.id} value={s.id}>{s.name}{s.district ? `, ${s.district}` : ''}</option>)}</select></div>
             <div className="field"><label htmlFor="crs">Course</label><select id="crs" required value={courseId} disabled={!type} onChange={(e) => setCourseId(e.target.value)}><option value="" disabled>{type ? 'Choose' : 'First say who is joining'}</option>{site.combinations.filter((c: any) => fits(type, c.kind)).map((c: any) => <option key={c.id} value={c.id}>{c.code}: {c.name}</option>)}</select></div>
             <div className="field"><label htmlFor="prg">How you want to study</label><select id="prg" name="programme" required defaultValue={app.programme ?? ''}><option value="" disabled>Choose</option>{['DAY', 'ONLINE', 'WEEKEND', 'EVENING', 'HOME_OUTREACH'].map((p) => <option key={p} value={p}>{word(p)}</option>)}</select></div>
+            {course && course.subjects.length > 1 && <SubjectChoice key={courseId} subjects={course.subjects.map((x: any) => x.subject)} chosen={app.combinationId === courseId ? app.subjectIds : []} />}
             {course?.notice && <div className="note wait wide"><p>{course.notice}</p><label className="flex items-start gap-3"><input type="checkbox" name="notice" required defaultChecked={app.noticeAccepted && app.combinationId === courseId} />I have read this and want to continue.</label></div>}
             <div className="wide"><button className="btn">Save and continue</button></div>
           </form>

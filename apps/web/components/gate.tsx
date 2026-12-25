@@ -23,11 +23,12 @@ export function Login({ demo }: { demo: boolean }) {
       router.push(next);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : '';
-      if (code === 'MFA_REQUIRED') setStep('code');
+      if (code === 'PASSWORD_CHANGE') router.push(next);
+      else if (code === 'MFA_REQUIRED') setStep('code');
       else if (code === 'MFA_SETUP') { setSetup(await api('POST', '/auth/mfa/setup', {})); setStep('setup'); } else throw e;
     }
   };
-  const codeForm = <Form key="code" button="Confirm code" run={async (v) => { await api('POST', '/auth/mfa/verify', v); router.push(next); }} fields={[{ name: 'code', label: '6-digit code', auto: 'one-time-code', hint: 'From your authenticator app.' }]} />;
+  const codeForm = <Form key="code" button="Confirm code" run={async (v) => { await api('POST', '/auth/mfa/verify', v); await go(); }} fields={[{ name: 'code', label: '6-digit code', auto: 'one-time-code', hint: 'From your authenticator app.' }]} />;
   if (step === 'code') return <div className="gate"><h1>Enter your sign-in code</h1>{codeForm}</div>;
   if (step === 'setup' && setup) {
     return (

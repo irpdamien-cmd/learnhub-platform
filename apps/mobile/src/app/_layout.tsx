@@ -32,7 +32,7 @@ export default function Root() {
   useEffect(() => onPushOpened(() => router.push('/messages')), [router]);
   if (!ready) return null;
 
-  const inside = !!me && (me.role === 'STUDENT' || me.role === 'TEACHER') && (!me.mfaEnabled || me.mfaPassed);
+  const inside = !!me && (me.role === 'STUDENT' || me.role === 'TEACHER') && (!me.mfaEnabled || me.mfaPassed) && !me.mustChangePassword;
   return (
     <MeContext.Provider value={{ me, reload, offline }}>
       <StatusBar style="light" />

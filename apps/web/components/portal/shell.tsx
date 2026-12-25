@@ -5,10 +5,10 @@ import { usePathname } from 'next/navigation';
 import { createContext, Fragment, type ReactNode, useContext, useEffect, useState } from 'react';
 import { api, type Query, useGet, word } from '@/lib/api';
 import { ThemeButton } from '../theme';
-import { Load } from '../ui';
+import { Form, Load } from '../ui';
 
 export interface Me {
-  id: string; email: string; fullName: string; phone: string | null; role: string; mfaEnabled: boolean; permissions: string[]; hasPhoto: boolean; agreementDue: boolean; sharedDocuments: number;
+  id: string; email: string; fullName: string; phone: string | null; role: string; mfaEnabled: boolean; mustChangePassword: boolean; permissions: string[]; hasPhoto: boolean; agreementDue: boolean; sharedDocuments: number;
   school: { id: string; name: string; kind: string } | null; student: { id: string; status: string; registrationNumber: string | null } | null; application: { id: string; status: string } | null;
 }
 const MeContext = createContext<{ me: Me; reload: () => Promise<void> } | null>(null);
@@ -63,7 +63,23 @@ const GROUPS: [title: string, items: Item[]][] = [['', [
 
 export function Shell({ children }: { children: ReactNode }) {
   const q = useGet<Me>('/auth/me');
-  return <Load q={q}>{(me) => <Frame me={me} q={q}>{children}</Frame>}</Load>;
+  return <Load q={q}>{(me) => (me.mustChangePassword ? <FirstPassword me={me} done={q.reload} /> : <Frame me={me} q={q}>{children}</Frame>)}</Load>;
+}
+
+/** Someone who signs in with a first password from the administrator chooses their own before anything else. */
+function FirstPassword({ me, done }: { me: Me; done: () => Promise<void> }) {
+  return (
+    <main id="main" className="first-password">
+      <Image src="/logo.png" alt="LearnHub" width={64} height={64} />
+      <h1>Choose your own password</h1>
+      <p>Welcome, {me.fullName}. You signed in with the first password LearnHub gave you. Choose a new password that only you know. You will use it from now on.</p>
+      <Form button="Save my password" run={async (v) => { await api('POST', '/auth/password', v); await done(); }} fields={[
+        { name: 'current', label: 'First password', type: 'password', auto: 'current-password' },
+        { name: 'password', label: 'New password', type: 'password', auto: 'new-password', hint: 'At least 10 characters, with a number or symbol. It must be different from the first password.' },
+      ]} />
+      <button type="button" className="btn quiet justify-self-start" onClick={async () => { await api('POST', '/auth/logout', {}).catch(() => {}); location.href = '/login'; }}>Sign out</button>
+    </main>
+  );
 }
 
 function Frame({ me, q, children }: { me: Me; q: Query<Me>; children: ReactNode }) {
@@ -97,6 +113,7 @@ function Frame({ me, q, children }: { me: Me; q: Query<Me>; children: ReactNode 
             })}</Fragment>;
           })}
           <hr />
+          <Link href="/portal/help" aria-current={path === '/portal/help' ? 'page' : undefined}>User manual</Link>
           <Link href="/portal/account" aria-current={path === '/portal/account' ? 'page' : undefined}>My account</Link>
           <ThemeButton />
           <button type="button" className="btn quiet" onClick={async () => { await api('POST', '/auth/logout', {}).catch(() => {}); location.href = '/login'; }}>Sign out</button>

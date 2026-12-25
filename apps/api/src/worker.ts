@@ -121,13 +121,28 @@ export class Worker implements OnApplicationBootstrap, OnApplicationShutdown {
 
   async paymentReminders(): Promise<void> {
     const today = kigaliToday();
-    const students = await this.db.student.findMany({ where: { status: { in: ['AWAITING_PAYMENT', 'ACTIVE'] }, billings: { some: {} } }, select: { id: true, userId: true } });
+    const students = await this.db.student.findMany({ where: { status: { in: ['AWAITING_PAYMENT', 'ACTIVE'] }, billings: { some: {} } }, select: { id: true, userId: true, schoolId: true, registrationNumber: true, user: { select: { fullName: true } } } });
+    const follow: { schoolId: string; late: boolean; line: string }[] = [];
     for (const s of students) {
       const { next, overdueAmount } = await this.finance.summary(this.db, s.id);
       if (!next) continue;
       const due = formatKigali(new Date(next.dueOn), { dateStyle: 'long' });
-      if (next.dueOn < today) await this.db.$transaction((tx) => this.notifier.send(tx, s.userId, 'payment.overdue', { amount: francs(overdueAmount), due }, `overdue:${s.id}:${next.dueOn}`));
-      else if (next.dueOn <= addDays(today, 3)) await this.db.$transaction((tx) => this.notifier.send(tx, s.userId, 'payment.due', { amount: francs(next.amount), due, label: next.label }, `due:${s.id}:${next.dueOn}`));
+      const who = `${s.registrationNumber ?? 'No student ID yet'}, ${s.user.fullName}`;
+      if (next.dueOn < today) {
+        await this.db.$transaction((tx) => this.notifier.send(tx, s.userId, 'payment.overdue', { amount: francs(overdueAmount), due }, `overdue:${s.id}:${next.dueOn}`));
+        follow.push({ schoolId: s.schoolId, late: true, line: `Late: ${who}, ${francs(overdueAmount)} RWF since ${due}` });
+      } else if (next.dueOn <= addDays(today, 3)) {
+        await this.db.$transaction((tx) => this.notifier.send(tx, s.userId, 'payment.due', { amount: francs(next.amount), due, label: next.label }, `due:${s.id}:${next.dueOn}`));
+        follow.push({ schoolId: s.schoolId, late: false, line: `Due soon: ${who}, ${francs(next.amount)} RWF on ${due}` });
+      }
+    }
+    // Once a day each accountant gets the list for the schools they look after.
+    const accountants = await this.db.user.findMany({ where: { role: 'ACCOUNTANT', status: 'ACTIVE' }, select: { id: true, schoolId: true } });
+    for (const a of accountants) {
+      const mine = follow.filter((f) => !a.schoolId || f.schoolId === a.schoolId);
+      if (!mine.length) continue;
+      const vars = { date: formatKigali(new Date(today), { dateStyle: 'long' }), overdue: String(mine.filter((f) => f.late).length), soon: String(mine.filter((f) => !f.late).length), list: mine.map((f) => f.line).join('\n') };
+      await this.db.$transaction((tx) => this.notifier.send(tx, a.id, 'payment.list', vars, `payment-list:${a.id}:${today}`));
     }
   }
 }

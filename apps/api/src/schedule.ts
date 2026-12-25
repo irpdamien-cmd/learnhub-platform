@@ -2,7 +2,7 @@ import { BadRequestException, Body, ConflictException, Controller, Delete, Forbi
 import { isAvailable } from '@learnhub/rules/timetable';
 import { z } from 'zod';
 import { Me, Need } from './auth.js';
-import { addDays, audit, type CurrentUser, day, Db, formatKigali, inSchool, kigaliTime, kigaliToday, newToken, parse, text, type Tx, uuid } from './common.js';
+import { addDays, audit, type CurrentUser, day, Db, formatKigali, inSchool, kigaliTime, kigaliToday, newToken, parse, text, type Tx, uuid, takes } from './common.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { Notifier } from './notifications.js';
 import { lockTeacher, TAKEN } from './sessions.js';
@@ -30,7 +30,7 @@ export class ScheduleController {
     if (me.role === 'STUDENT') {
       const student = me.studentId ? await this.db.student.findUnique({ where: { id: me.studentId } }) : null;
       if (student?.status !== 'ACTIVE' || !student.classId) return { id: { in: [] } };
-      return { classId: student.classId };
+      return { classId: student.classId, ...takes(student) };
     }
     if (!me.permissions.has('timetable.manage') && !me.permissions.has('attendance.view')) return { id: { in: [] } };
     return { class: inSchool(me) };

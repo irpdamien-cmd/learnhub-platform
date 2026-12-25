@@ -8,7 +8,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Me, Need, Public } from './auth.js';
-import { audit, checkLink, type CurrentUser, Db, inSchool, parse, signLink, text, type Tx, uuid } from './common.js';
+import { audit, checkLink, type CurrentUser, Db, inSchool, parse, signLink, text, type Tx, uuid, takes } from './common.js';
 import type { Prisma } from './generated/prisma/client.js';
 import { Notifier } from './notifications.js';
 import { Settings } from './settings.js';
@@ -28,11 +28,12 @@ export function youtubeId(link: string): string | null {
 
 /** Which published materials a student may open. Every student route uses this. */
 export async function libraryFilter(db: Tx, studentId: string): Promise<Prisma.MaterialWhereInput> {
-  const s = await db.student.findUniqueOrThrow({ where: { id: studentId }, select: { status: true, schoolId: true, combinationId: true } });
+  const s = await db.student.findUniqueOrThrow({ where: { id: studentId }, select: { status: true, schoolId: true, combinationId: true, subjectIds: true } });
   if (s.status !== 'ACTIVE') throw new ForbiddenException('Your learning account is not open yet');
   return {
     archived: false, publishedId: { not: null },
     subject: { combinations: { some: { combinationId: s.combinationId } } },
+    ...takes(s),
     OR: [{ schoolId: s.schoolId }, { shared: true }],
   };
 }

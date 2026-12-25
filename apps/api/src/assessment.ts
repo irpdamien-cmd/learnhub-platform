@@ -3,7 +3,7 @@ import { type AnswerKey, type AttemptResult, latestAndBest, markAnswer, retakeSt
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { Me, Need } from './auth.js';
-import { audit, type CurrentUser, Db, formatKigali, inSchool, parse, text, type Tx, uuid } from './common.js';
+import { audit, type CurrentUser, Db, formatKigali, inSchool, parse, text, type Tx, uuid, takes } from './common.js';
 import { libraryFilter } from './content.js';
 import { Prisma } from './generated/prisma/client.js';
 import { Notifier } from './notifications.js';
@@ -323,7 +323,7 @@ export class MyAssessmentController {
   async list(@Me() me: CurrentUser) {
     const s = await this.student(me);
     const rows = await this.db.assessment.findMany({
-      where: { published: true, OR: [{ classId: s.classId ?? '00000000-0000-0000-0000-000000000000' }, { attempts: { some: { studentId: s.id } } }] }, orderBy: { opensAt: 'desc' },
+      where: { published: true, OR: [{ classId: s.classId ?? '00000000-0000-0000-0000-000000000000', ...takes(s) }, { attempts: { some: { studentId: s.id } } }] }, orderBy: { opensAt: 'desc' },
       include: { subject: { select: { id: true, name: true } }, attempts: { where: { studentId: s.id }, orderBy: { number: 'asc' } }, _count: { select: { questions: true } } },
     });
     return rows.map((a) => {
@@ -348,7 +348,7 @@ export class MyAssessmentController {
   async start(@Me() me: CurrentUser, @Param('id') id: string, @Body() body: unknown) {
     const { cameraConsent } = parse(z.object({ cameraConsent: z.boolean().default(false) }), body);
     const s = await this.student(me);
-    const a = await this.db.assessment.findFirst({ where: { id: parse(uuid, id), published: true, classId: s.classId ?? '' }, include: { questions: { orderBy: { position: 'asc' }, include: { question: true } }, attempts: { where: { studentId: s.id }, orderBy: { number: 'asc' } } } }).catch(() => null);
+    const a = await this.db.assessment.findFirst({ where: { id: parse(uuid, id), published: true, classId: s.classId ?? '', ...takes(s) }, include: { questions: { orderBy: { position: 'asc' }, include: { question: true } }, attempts: { where: { studentId: s.id }, orderBy: { number: 'asc' } } } }).catch(() => null);
     if (!a) throw new NotFoundException('Assessment not found');
     const open = a.attempts.find((t) => t.status === 'IN_PROGRESS');
     if (open) return { attemptId: open.id };

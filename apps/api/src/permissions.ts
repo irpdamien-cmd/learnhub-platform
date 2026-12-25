@@ -51,6 +51,8 @@ export type Permission = (typeof RESERVED)[number] | (typeof GRANTABLE)[number];
 export const DEFAULTS: Record<RoleName, readonly Permission[]> = {
   MAIN_ADMIN: [...RESERVED, ...GRANTABLE.filter((p) => p !== 'learn' && p !== 'assessments.create')],
   HEAD_OF_SCHOOL: [
+    // A partner school may have no Student Affairs officer, so its head teacher accepts students and places them in classes.
+    'applications.review', 'students.manage',
     'calendar.manage', 'classes.manage', 'teachers.view', 'students.view', 'finance.totals', 'content.approve',
     'integrity.review', 'attendance.view', 'timetable.manage', 'marks.view', 'reports.prepare', 'reports.approve',
     'students.records', 'documents.view', 'sessions.view', 'sessions.manage',
