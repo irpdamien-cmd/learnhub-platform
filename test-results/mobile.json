@@ -1,7 +1,7 @@
 {
  "area": "Mobile app",
- "ranAt": "2026-12-25T16:16:31.462Z",
- "passed": 15,
+ "ranAt": "2026-12-25T18:37:44.908Z",
+ "passed": 16,
  "failed": 0,
  "cases": [
   {
@@ -25,7 +25,11 @@
    "ok": true
   },
   {
-   "name": "Office staff are sent to the website",
+   "name": "The accountant sets up the sign-in code and confirms a payment by student ID in the app",
+   "ok": true
+  },
+  {
+   "name": "A head teacher sees their own school in the app, and a teacher finds the lesson templates",
    "ok": true
   },
   {

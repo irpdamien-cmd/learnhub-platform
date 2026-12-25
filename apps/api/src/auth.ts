@@ -189,6 +189,7 @@ export class AuthController {
     private readonly db: Db,
     private readonly auth: Auth,
     private readonly notifier: Notifier,
+    private readonly settings: Settings,
   ) {}
 
   @Public() @Post('register') @HttpCode(202)
@@ -272,7 +273,9 @@ export class AuthController {
     const { photoKey, _count, ...rest } = user;
     const agreement = await currentAgreement(this.db, me);
     const session = await this.db.session.findUniqueOrThrow({ where: { id: me.sessionId }, select: { mfaPassed: true } });
-    return { ...rest, hasPhoto: photoKey !== null, sharedDocuments: _count.sharedDocs, agreementDue: agreement !== null && !agreement.signature, school: user.school ?? user.student?.school ?? null, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
+    // Tells the app which step comes next: a sign-in code is needed before anything else.
+    const mfaNeeded = !session.mfaPassed && (user.mfaEnabled || (PRIVILEGED.includes(user.role) && (await this.settings.get('security.require_mfa'))));
+    return { ...rest, mfaNeeded, hasPhoto: photoKey !== null, sharedDocuments: _count.sharedDocs, agreementDue: agreement !== null && !agreement.signature, school: user.school ?? user.student?.school ?? null, mfaPassed: session.mfaPassed, permissions: [...me.permissions] };
   }
 
   @BeforeMfa() @Post('logout') @HttpCode(204)

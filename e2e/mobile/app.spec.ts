@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { Secret, TOTP } from 'otpauth';
 
 // The browser build forgets the session when the page reloads, so each test signs in and then moves inside the app.
 async function signIn(page: Page, email = 'student@demo.learnhub.test') {
@@ -23,9 +24,77 @@ test('A wrong password is refused', async ({ page }) => {
   await shot(page, 'login');
 });
 
-test('Office staff are sent to the website', async ({ page }) => {
-  await signIn(page, 'accountant@demo.learnhub.test');
-  await expect(page.getByText('This app is for students and teachers')).toBeVisible();
+/** Staff who handle money or records set up an authenticator code the first time. */
+async function setUpCode(page: Page) {
+  await expect(page.getByText('Set up your sign-in code')).toBeVisible();
+  await page.getByRole('button', { name: 'Start' }).click();
+  const key = (await page.getByText(/^([A-Z2-7]{4} )+[A-Z2-7]{1,4}$/).innerText()).replace(/ /g, '');
+  await page.getByLabel('6-digit code from the app').fill('000000');
+  await page.getByRole('button', { name: 'Confirm code' }).click();
+  await expect(page.getByText('That code is not correct')).toBeVisible();
+  await page.getByLabel('6-digit code from the app').fill(new TOTP({ secret: Secret.fromBase32(key) }).generate());
+  await page.getByRole('button', { name: 'Confirm code' }).click();
+  await expect(page.getByRole('heading', { name: 'Waiting for you' })).toBeVisible();
+}
+
+test('The accountant sets up the sign-in code and confirms a payment by student ID in the app', async ({ page, browser }) => {
+  const context = await browser.newContext();
+  const student = await context.newPage();
+  await signIn(student);
+  await tab(student, 'More');
+  await student.getByRole('button', { name: 'My fees' }).click();
+  const id = (await student.getByText(/LH\/\d{4}\/\d{4}/).filter({ visible: true }).first().innerText()).match(/LH\/\d{4}\/\d{4}/)![0];
+  await student.getByLabel('Amount in RWF').fill('3000');
+  await student.getByLabel('Transaction reference').fill('APP0002');
+  await student.getByRole('button', { name: 'Send payment details' }).click();
+  await expect(student.getByText('Sent. We will tell you when it is confirmed.')).toBeVisible();
+  await context.close();
+
+  const errors = await signIn(page, 'accountant@demo.learnhub.test');
+  await setUpCode(page);
+  await expect(page.getByText(/Payments to confirm: \d+/)).toBeVisible();
+  await shot(page, 'staff-home');
+
+  await page.getByRole('button', { name: 'Find a student' }).click();
+  await page.getByLabel('Name or student ID').fill(id);
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText(id, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByText(/^Balance: /).filter({ visible: true }).first()).toBeVisible();
+  await page.goBack();
+
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.getByText('Reference: APP0002')).toBeVisible();
+  const card = page.locator('div').filter({ has: page.getByText('Reference: APP0002') }).filter({ has: page.getByRole('button', { name: 'Confirm payment' }) }).last();
+  await expect(card.getByText(`Student ID ${id}`, { exact: false })).toBeVisible();
+  await card.getByRole('checkbox').click();
+  await shot(page, 'payments');
+  const answer = page.waitForResponse((r) => r.url().includes('/verify') && r.request().method() === 'POST');
+  await card.getByRole('button', { name: 'Confirm payment' }).click();
+  expect((await answer).ok()).toBe(true);
+  await expect(page.getByText('Reference: APP0002')).toHaveCount(0);
+  await page.getByRole('radio', { name: 'Confirmed', exact: true }).click();
+  await expect(page.getByText('Reference: APP0002')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('A head teacher sees their own school in the app, and a teacher finds the lesson templates', async ({ page, browser }) => {
+  const errors = await signIn(page, 'partner.head@demo.learnhub.test');
+  await setUpCode(page);
+  await expect(page.getByText(/^Students of /)).toBeVisible();
+  await tab(page, 'More');
+  await page.getByRole('button', { name: 'User manual and my account' }).click();
+  await expect(page.getByText(/Accept applications, put students in classes/)).toBeVisible();
+  expect(errors).toEqual([]);
+
+  const context = await browser.newContext();
+  const teacher = await context.newPage();
+  const theirs = await signIn(teacher, 'teacher@demo.learnhub.test');
+  await tab(teacher, 'More');
+  await teacher.getByRole('button', { name: 'User manual and my account' }).click();
+  await expect(teacher.getByRole('heading', { name: 'Lesson templates' })).toBeVisible();
+  for (const name of ['Lesson slides (PowerPoint)', 'Lesson plan (Word)', 'Lesson notes for students (Word)', 'Test or exam paper (Word)']) await expect(teacher.getByRole('button', { name })).toBeVisible();
+  expect(theirs).toEqual([]);
+  await context.close();
 });
 
 test('A student books a personal session, and the teacher admits it in the app', async ({ page, browser }) => {

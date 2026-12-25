@@ -32,7 +32,7 @@ export default function Root() {
   useEffect(() => onPushOpened(() => router.push('/messages')), [router]);
   if (!ready) return null;
 
-  const inside = !!me && (me.role === 'STUDENT' || me.role === 'TEACHER') && (!me.mfaEnabled || me.mfaPassed) && !me.mustChangePassword;
+  const inside = !!me && !me.mfaNeeded && (!me.mfaEnabled || me.mfaPassed) && !me.mustChangePassword;
   return (
     <MeContext.Provider value={{ me, reload, offline }}>
       <StatusBar style="light" />
@@ -52,6 +52,8 @@ export default function Root() {
           <Stack.Screen name="agreement" options={{ title: 'My agreement' }} />
           <Stack.Screen name="messages" options={{ title: 'Messages' }} />
           <Stack.Screen name="account" options={{ title: 'My account' }} />
+          <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+          <Stack.Screen name="students" options={{ title: 'Students' }} />
         </Stack.Protected>
         <Stack.Protected guard={!inside}>
           <Stack.Screen name="login" options={{ headerShown: false }} />

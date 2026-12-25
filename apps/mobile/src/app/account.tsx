@@ -49,10 +49,38 @@ const MANUAL: Record<string, string[]> = {
     'Home shows your next classes and the sessions students booked.',
     'Timetable: open a class to start it online or take the register.',
     'Personal sessions: admit a session to confirm it, or say why you cannot take it.',
-    'Prepare lessons, tests and marks on the LearnHub website. The lesson templates are in its user manual.',
+    'Prepare lessons, tests and marks on the LearnHub website. Download the lesson templates below, fill them in, and add them to your lesson.',
+  ],
+  MAIN_ADMIN: [
+    'Home shows what is waiting: payments, applications, corrections, lessons to approve and reports.',
+    'Payments: confirm a payment only after you find it in the bank or eKash records.',
+    'Students: search by name or student ID.',
+    'Staff accounts, fees, schools, courses and settings are on the LearnHub website. Only you can change fees, reverse payments and change staff access.',
+  ],
+  HEAD_OF_SCHOOL: [
+    'Home shows the students of your school and what is waiting for you, such as lessons to approve and reports to sign.',
+    'Students: search your students by name or student ID.',
+    'Accept applications, put students in classes, approve lessons and sign reports on the LearnHub website.',
+  ],
+  ACCOUNTANT: [
+    'Home shows the payments waiting for you.',
+    'Payments: open a payment, find its reference and amount in the bank or eKash records, then confirm it. If you cannot find it, choose Not found and say why.',
+    'The first confirmed payment gives the student a student ID automatically.',
+    'Students: search by name or student ID to see the balance and late payments.',
+    'Every morning you get an email with late payments and payments due soon.',
+  ],
+  STUDENT_AFFAIRS: [
+    'Home shows the applications and students waiting for you.',
+    'Students: search by name or student ID.',
+    'Check applications, put students in classes and prepare certificates on the LearnHub website.',
   ],
 };
 
+/** Lesson templates for teachers, served by the website. */
+const TEMPLATES: [file: string, name: string][] = [
+  ['LearnHub-lesson-slides.pptx', 'Lesson slides (PowerPoint)'], ['LearnHub-lesson-plan.docx', 'Lesson plan (Word)'],
+  ['LearnHub-lesson-notes.docx', 'Lesson notes for students (Word)'], ['LearnHub-test-paper.docx', 'Test or exam paper (Word)'],
+];
 const PUSH = { on: 'Notifications are on.', refused: 'Allow notifications for LearnHub in your phone settings.', unavailable: 'Notifications are not set up in this version of the app. You still receive emails.' };
 
 export default function Account() {
@@ -70,6 +98,7 @@ export default function Account() {
         {(MANUAL[me.role] ?? []).map((line, i) => <T key={i}>{i + 1}. {line}</T>)}
         <Button quiet label="Open the full manual" onPress={() => Linking.openURL(`${SERVER}/portal/help`)} />
       </Card>
+      {me.role === 'TEACHER' && <Card title="Lesson templates"><T>In LearnHub colours and Times New Roman. Open one, save a copy, then fill it in.</T>{TEMPLATES.map(([file, name]) => <Button key={file} quiet label={name} onPress={() => Linking.openURL(`${SERVER}/templates/${file}`)} />)}</Card>}
       <Card title="Notifications"><T>Get class reminders and results on this phone.</T><Button label="Turn on notifications" onPress={async () => setPush(PUSH[await enablePush()])} />{push !== '' && <Note>{push}</Note>}</Card>
       <Card title="Change password">
         <Field label="Password now" secureTextEntry autoComplete="current-password" value={current} onChangeText={setCurrent} />

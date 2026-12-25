@@ -4,13 +4,15 @@ import { View } from 'react-native';
 import { fmtDate, fmtDateTime, money, SERVER, useGet, word } from '../../api';
 import { useMe } from '../../me';
 import { TeacherSessions } from '../../sessions';
+import { StaffHome } from '../../staff';
 import { Button, Card, Line, Load, Note, Screen, T, Tag, useColors, VideoCard, Welcome } from '../../ui';
 
 const APPLICATION: Record<string, string> = { DRAFT: 'Finish your application on the LearnHub website.', DOCUMENTS_REQUESTED: 'We need more documents from you.', REJECTED: 'There is a decision on your application.' };
 
 export default function Start() {
   const { me } = useMe();
-  return me.role === 'TEACHER' ? <TeacherSessions due={me.agreementDue} /> : <Home />;
+  if (me.role === 'TEACHER') return <TeacherSessions due={me.agreementDue} />;
+  return me.role === 'STUDENT' ? <Home /> : <StaffHome />;
 }
 
 function Home() {

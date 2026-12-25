@@ -43,7 +43,8 @@ export async function raw(method: string, path: string, body?: unknown): Promise
   } catch { throw new ApiError(0, null); }
   if (!res.ok) {
     const error = new ApiError(res.status, await res.json().catch(() => null));
-    if (res.status === 401 && token) await forget();
+    // A wrong sign-in code or current password is a 401 too, but the person is still signed in.
+    if (res.status === 401 && token && !/\/auth\/(mfa\/verify|password)$/.test(path)) await forget();
     throw error;
   }
   return res;
