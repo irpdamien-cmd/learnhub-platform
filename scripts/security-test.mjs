@@ -22,7 +22,7 @@ const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8'
 const tracked = git('ls-files').split('\n').filter(Boolean);
 check('No settings file with secrets is in version control', !tracked.some((f) => /(^|\/)\.env($|\.(?!example))/.test(f)));
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30}|xox[bap]-[0-9A-Za-z-]{10}|sk_live_[0-9A-Za-z]{10}|APP_SECRET=[0-9a-f]{64}|postgres(ql)?:\/\/[^:\s'"`]+:[^@\s'"`$]{12,}@/;
-const leaked = git('log', '-p', '--all', '--no-color', '--', '.', ':!*package-lock.json', ':!*.html').split('\n').filter((l) => l.startsWith('+') && SECRET.test(l) && !/change-me|example/i.test(l));
+const leaked = git('log', '-p', '--all', '--no-color', '--no-textconv', '--', '.', ':!*package-lock.json', ':!*.html').split('\n').filter((l) => l.startsWith('+') && SECRET.test(l) && !/change-me|example/i.test(l));
 check('No secret is found in any version of the code', leaked.length === 0, `${leaked.length} lines`);
 
 const stack = await startStack({ api: 4300, web: 3300 });

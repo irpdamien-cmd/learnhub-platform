@@ -1,8 +1,8 @@
 {
  "area": "Security checks",
- "ranAt": "2026-12-22T13:03:37.388Z",
- "passed": 41,
- "failed": 1,
+ "ranAt": "2026-12-25T16:24:39.066Z",
+ "passed": 42,
+ "failed": 0,
  "cases": [
   {
    "name": "No known serious weakness in the packages of the website and API",
@@ -10,7 +10,7 @@
   },
   {
    "name": "No known serious weakness in the packages of the mobile app",
-   "ok": false
+   "ok": true
   },
   {
    "name": "No settings file with secrets is in version control",
@@ -37,7 +37,7 @@
    "ok": true
   },
   {
-   "name": "head of school: all 98 routes outside this role are refused",
+   "name": "head of school: all 89 routes outside this role are refused",
    "ok": true
   },
   {
@@ -180,7 +180,7 @@
   ],
   [
    "Known package weaknesses, mobile app",
-   "0 critical, 13 high, 2 moderate, 0 low"
+   "0 critical, 0 high, 3 moderate, 0 low"
   ],
   [
    "Routes checked without sign-in",
@@ -188,7 +188,7 @@
   ],
   [
    "Role and route pairs refused",
-   598
+   589
   ]
  ],
  "note": "Automatic checks on a local copy. Access between schools and between students is tested in the backend tests. An independent penetration test is still recommended before real student data is used."
